@@ -443,11 +443,15 @@ const OwnerAdmin = ({ onClose }) => {
     const etObj = getEventTypeById(cust.eventType);
     const ogTitle = `${etObj.badgeAr} — ${cust.customerName} | ${etObj.badgeEn}`;
 
-    return `# 1. Create Dedicated Customer Repo under "${fullRepo}" from Master Template
-gh repo create ${fullRepo} --template hamdyKouta1/invitation --public --clone
+    return `# 1. Clone Master Repository & Create Dedicated Customer Repo under "${fullRepo}"
+# (Works automatically even if hamdyKouta1/invitation is not marked as a GitHub Template)
+git clone https://github.com/hamdyKouta1/invitation.git ${slug}
 cd ${slug}
+git remote remove origin
+gh repo create ${fullRepo} --public --source=. --remote=origin
 
 # 2. Place downloaded weddingConfig.js into src/config/weddingConfig.js
+#    AND place downloaded .env into .env (in the project root)
 
 # 3. Deploy Hardened Firestore Security Rules to Customer's Independent Firebase Project (${fbProj})
 npx firebase-tools deploy --only firestore:rules --project ${fbProj}
@@ -466,10 +470,15 @@ gh secret set VITE_FIREBASE_STORAGE_BUCKET --repo ${fullRepo} --body "${fbBucket
 gh secret set VITE_FIREBASE_MESSAGING_SENDER_ID --repo ${fullRepo} --body "${fbSenderId}"
 gh secret set VITE_FIREBASE_APP_ID --repo ${fullRepo} --body "${fbAppId}"
 
-# 5. Commit Customer Config & Push to Trigger Automatic GitHub Pages Deployment
-git add src/config/weddingConfig.js
+# 5. Commit Customer Config & Push to main
+git add -A
 git commit -m "Configure ${cust.customerName} (${cust.eventType})"
-git push origin main
+git push -u origin main
+
+# 6. Build & Publish Directly to GitHub Pages (gh-pages branch) and Enable Pages URL
+npm install
+npm run deploy
+gh api -X POST repos/${fullRepo}/pages -f "source[branch]=gh-pages" -f "source[path]=/"
 
 # Live Customer Site URL:      ${siteUrl}
 # Customer Dashboard URL:      ${siteUrl}#dashboard
@@ -502,10 +511,10 @@ VITE_FIREBASE_APP_ID=${cust.firebaseAppId || ''}
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `.env.${slug}`;
+    link.download = '.env';
     link.click();
     URL.revokeObjectURL(url);
-    showToast(`تم تحميل ملف البيئة .env.${slug} بنجاح`);
+    showToast(`تم تحميل ملف البيئة .env للعميل (${slug}) بنجاح`);
   };
 
   if (!ownerUser) {
