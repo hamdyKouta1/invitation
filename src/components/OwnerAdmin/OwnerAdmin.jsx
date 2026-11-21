@@ -451,12 +451,11 @@ git remote remove origin
 gh repo create ${fullRepo} --public --source=. --remote=origin
 
 # 2. Place downloaded weddingConfig.js into src/config/weddingConfig.js
-#    AND place downloaded .env into .env (in the project root)
 
 # 3. Deploy Hardened Firestore Security Rules to Customer's Independent Firebase Project (${fbProj})
 npx firebase-tools deploy --only firestore:rules --project ${fbProj}
 
-# 4. Configure All Per-Customer GitHub Actions Secrets on ${fullRepo}
+# 4. Configure All Per-Customer GitHub Actions Secrets on ${fullRepo} (No .env file needed)
 gh secret set VITE_BASE_PATH --repo ${fullRepo} --body "/${slug}/"
 gh secret set VITE_CUSTOMER_SLUG --repo ${fullRepo} --body "${slug}"
 gh secret set VITE_SITE_URL --repo ${fullRepo} --body "${siteUrl}"
@@ -470,15 +469,11 @@ gh secret set VITE_FIREBASE_STORAGE_BUCKET --repo ${fullRepo} --body "${fbBucket
 gh secret set VITE_FIREBASE_MESSAGING_SENDER_ID --repo ${fullRepo} --body "${fbSenderId}"
 gh secret set VITE_FIREBASE_APP_ID --repo ${fullRepo} --body "${fbAppId}"
 
-# 5. Commit Customer Config & Push to main
+# 5. Enable GitHub Pages (GitHub Actions workflow deployment) & Push to main to Auto-Deploy
+gh api -X POST repos/${fullRepo}/pages -f "build_type=workflow"
 git add -A
 git commit -m "Configure ${cust.customerName} (${cust.eventType})"
 git push -u origin main
-
-# 6. Build & Publish Directly to GitHub Pages (gh-pages branch) and Enable Pages URL
-npm install
-npm run deploy
-gh api -X POST repos/${fullRepo}/pages -f "source[branch]=gh-pages" -f "source[path]=/"
 
 # Live Customer Site URL:      ${siteUrl}
 # Customer Dashboard URL:      ${siteUrl}#dashboard
