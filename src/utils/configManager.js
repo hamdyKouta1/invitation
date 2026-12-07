@@ -13,6 +13,11 @@ import {
   isValidEventTypeId,
   getEventTypeById,
 } from '../config/eventTypesConfig.js';
+import {
+  normalizeWeddingTiming,
+  resolveEventStartTime,
+  resolveAgendaWithStartTime,
+} from './agendaUtils.js';
 import { getScopedStorageKey } from './security.js';
 
 export {
@@ -114,6 +119,53 @@ const mergeSectionsMap = (overrideSections = {}, mergedFeatures = {}) => {
 };
 
 /**
+ * Deep-merges dressCode.byEventType so each event type keeps its own isolated settings
+ */
+const mergeDressCode = (baseDc = {}, overrideDc = {}) => {
+  const baseByEvent =
+    baseDc?.byEventType && typeof baseDc.byEventType === 'object' ? baseDc.byEventType : {};
+  const ovrByEvent =
+    overrideDc?.byEventType && typeof overrideDc.byEventType === 'object' ? overrideDc.byEventType : {};
+
+  const mergedByEvent = {};
+  const allEventKeys = new Set([...Object.keys(baseByEvent), ...Object.keys(ovrByEvent)]);
+  for (const key of allEventKeys) {
+    mergedByEvent[key] = {
+      ...(baseByEvent[key] && typeof baseByEvent[key] === 'object' ? baseByEvent[key] : {}),
+      ...(ovrByEvent[key] && typeof ovrByEvent[key] === 'object' ? ovrByEvent[key] : {}),
+    };
+  }
+
+  return {
+    ...baseDc,
+    ...overrideDc,
+    byEventType: mergedByEvent,
+  };
+};
+
+/**
+ * Merges wedding timing while giving precedence to any time field specified in override.wedding
+ */
+const mergeWeddingTiming = (baseWedding = {}, overrideWedding = null) => {
+  if (!overrideWedding || typeof overrideWedding !== 'object') {
+    return normalizeWeddingTiming(baseWedding);
+  }
+  const merged = { ...baseWedding, ...overrideWedding };
+  const overrideSpecifiesTime =
+    Boolean(overrideWedding.startTime) ||
+    Boolean(overrideWedding.timeEn) ||
+    Boolean(overrideWedding.dateTime) ||
+    Boolean(overrideWedding.time);
+
+  if (overrideSpecifiesTime && !overrideWedding.startTime) {
+    const derived = resolveEventStartTime(overrideWedding);
+    merged.startTime = derived.startTime;
+  }
+
+  return normalizeWeddingTiming(merged);
+};
+
+/**
  * Safely merges configuration overrides (from Firestore or LocalStorage)
  * with the base static weddingConfig defaults while preserving all Project B
  * dynamic content & structure customizations and Project A theme settings.
@@ -131,11 +183,16 @@ export const mergeConfig = (override) => {
     const defaultEventType = isValidEventTypeId(weddingConfig.eventType)
       ? weddingConfig.eventType
       : DEFAULT_EVENT_TYPE_ID;
+    const normalizedWedding = normalizeWeddingTiming(weddingConfig.wedding);
+    const resolvedAgenda = resolveAgendaWithStartTime(weddingConfig.agenda, normalizedWedding);
     return {
       ...weddingConfig,
       eventType: defaultEventType,
       eventMeta: getEventTypeById(defaultEventType),
       theme: resolvedTheme,
+      wedding: normalizedWedding,
+      agenda: resolvedAgenda,
+      dressCode: mergeDressCode(weddingConfig.dressCode, {}),
       sectionOrder: normalizeSectionOrder(weddingConfig.sectionOrder, weddingConfig.customSections),
     };
   }
@@ -153,7 +210,7 @@ export const mergeConfig = (override) => {
   const resolvedTheme = isValidThemeId(candidateTheme) ? candidateTheme : DEFAULT_THEME_ID;
 
   const gallery = { ...weddingConfig.gallery, ...(override.gallery || {}) };
-  const dressCode = { ...weddingConfig.dressCode, ...(override.dressCode || {}) };
+  const dressCode = mergeDressCode(weddingConfig.dressCode, override.dressCode || {});
   const wishlist = {
     ...weddingConfig.wishlist,
     ...(override.wishlist || {}),
@@ -177,6 +234,10 @@ export const mergeConfig = (override) => {
   });
 
   const sectionOrder = normalizeSectionOrder(override.sectionOrder, customSections);
+  const wedding = mergeWeddingTiming(weddingConfig.wedding, override.wedding);
+  const rawAgenda = Array.isArray(override.agenda) ? override.agenda : (weddingConfig.agenda || []);
+  const agenda = resolveAgendaWithStartTime(rawAgenda, wedding);
+
   const isCoupleMode = eventMeta.mode === 'couple';
   const primaryDisplayAr = isCoupleMode
     ? `${groom.name} و${bride.name}`
@@ -194,8 +255,8 @@ export const mergeConfig = (override) => {
     groom,
     bride,
     honoree: override.honoree || weddingConfig.honoree || null,
-    agenda: Array.isArray(override.agenda) ? override.agenda : (weddingConfig.agenda || []),
-    wedding: { ...weddingConfig.wedding, ...(override.wedding || {}) },
+    agenda,
+    wedding,
     venue: { ...weddingConfig.venue, ...(override.venue || {}) },
     music: { ...weddingConfig.music, ...(override.music || {}) },
     gallery,
@@ -393,6 +454,7 @@ export const generateConfigFileContent = (cfg) => {
   const groom = merged.groom || weddingConfig.groom;
   const bride = merged.bride || weddingConfig.bride;
   const wedding = merged.wedding || weddingConfig.wedding;
+  const agenda = Array.isArray(merged.agenda) ? merged.agenda : (weddingConfig.agenda || []);
   const venue = merged.venue || weddingConfig.venue;
   const music = merged.music || weddingConfig.music;
   const gallery = merged.gallery || weddingConfig.gallery;
@@ -449,6 +511,11 @@ const weddingConfig = {
    * ─── WEDDING DATE & TIME ─────────────────────────────────
    */
   wedding: ${JSON.stringify(wedding, null, 4).replace(/\n/g, '\n  ')},
+
+  /**
+   * ─── EVENT AGENDA / ORDER OF EVENTS ───────────────────────
+   */
+  agenda: ${JSON.stringify(agenda, null, 4).replace(/\n/g, '\n  ')},
 
   /**
    * ─── VENUE ───────────────────────────────────────────────

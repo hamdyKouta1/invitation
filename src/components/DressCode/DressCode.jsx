@@ -5,6 +5,7 @@ import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import weddingConfig from '../../config/weddingConfig';
+import { resolveDressCodeForEvent } from '../../config/dressCodeConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import './DressCode.css';
 
@@ -27,70 +28,37 @@ const DressIcon = () => (
   </svg>
 );
 
-const MEN_COLORS = [
-  { hex: '#1C1C1E', nameAr: 'أسود', nameEn: 'Black' },
-  { hex: '#1B2A4A', nameAr: 'كحلي', nameEn: 'Navy Blue' },
-  { hex: '#3A3D40', nameAr: 'رمادي داكن', nameEn: 'Charcoal' },
-  { hex: '#A88B68', nameAr: 'لاتيه', nameEn: 'Latte / Taupe' },
-  { hex: '#D6C5B3', nameAr: 'بيج دافئ', nameEn: 'Warm Beige' },
-];
-
-const WOMEN_COLORS = [
-  { hex: '#F2C4CE', nameAr: 'وردي باستيل', nameEn: 'Blush Pink' },
-  { hex: '#D4A5A5', nameAr: 'روز هادئ', nameEn: 'Dusty Rose' },
-  { hex: '#C8D5C0', nameAr: 'ميرمية', nameEn: 'Soft Sage' },
-  { hex: '#DCD0E6', nameAr: 'لافندر', nameEn: 'Lavender' },
-  { hex: '#B8C9E0', nameAr: 'بيبي بلو', nameEn: 'Baby Blue' },
-  { hex: '#F5E2CE', nameAr: 'شامبين', nameEn: 'Champagne' },
-];
-
 const DressCode = () => {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === 'ar';
   const liveConfig = useWeddingConfig() || weddingConfig;
 
-  const isDressCodeEnabled =
-    liveConfig.dressCode?.enabled !== false && liveConfig.sections?.dressCode?.enabled !== false;
+  const resolvedDc = resolveDressCodeForEvent(liveConfig, liveConfig.eventType);
 
-  if (!isDressCodeEnabled) return null;
+  if (!resolvedDc.enabled) return null;
 
-  const dc = liveConfig.dressCode || {};
   const secCfg = liveConfig.sections?.dressCode || {};
+  const isWedding = resolvedDc.eventType === 'wedding';
 
   const sectionTitle = isAr
-    ? (secCfg.titleAr || dc.titleAr || t('dressCode.title'))
-    : (secCfg.titleEn || dc.titleEn || t('dressCode.title'));
+    ? (secCfg.titleAr || resolvedDc.titleAr || (isWedding ? t('dressCode.title') : ''))
+    : (secCfg.titleEn || resolvedDc.titleEn || (isWedding ? t('dressCode.title') : ''));
 
   const sectionSubtitle = isAr
-    ? (secCfg.subtitleAr || dc.subtitleAr || t('dressCode.subtitle'))
-    : (secCfg.subtitleEn || dc.subtitleEn || t('dressCode.subtitle'));
+    ? (secCfg.subtitleAr || resolvedDc.subtitleAr || (isWedding ? t('dressCode.subtitle') : ''))
+    : (secCfg.subtitleEn || resolvedDc.subtitleEn || (isWedding ? t('dressCode.subtitle') : ''));
 
-  const gentlemenTitle = isAr
-    ? (dc.gentlemenTitleAr || t('dressCode.gentlemenTitle'))
-    : (dc.gentlemenTitleEn || t('dressCode.gentlemenTitle'));
+  const gentlemenTitle = isAr ? resolvedDc.gentlemenTitleAr : resolvedDc.gentlemenTitleEn;
+  const gentlemenDesc = isAr ? resolvedDc.gentlemenDescAr : resolvedDc.gentlemenDescEn;
+  const ladiesTitle = isAr ? resolvedDc.ladiesTitleAr : resolvedDc.ladiesTitleEn;
+  const ladiesDesc = isAr ? resolvedDc.ladiesDescAr : resolvedDc.ladiesDescEn;
+  const noteTitle = isAr ? resolvedDc.noteTitleAr : resolvedDc.noteTitleEn;
+  const noteDesc = isAr ? resolvedDc.noteDescAr : resolvedDc.noteDescEn;
 
-  const gentlemenDesc = isAr
-    ? (dc.gentlemenDescAr || t('dressCode.gentlemenDesc'))
-    : (dc.gentlemenDescEn || t('dressCode.gentlemenDesc'));
-
-  const ladiesTitle = isAr
-    ? (dc.ladiesTitleAr || t('dressCode.ladiesTitle'))
-    : (dc.ladiesTitleEn || t('dressCode.ladiesTitle'));
-
-  const ladiesDesc = isAr
-    ? (dc.ladiesDescAr || t('dressCode.ladiesDesc'))
-    : (dc.ladiesDescEn || t('dressCode.ladiesDesc'));
-
-  const noteTitle = isAr
-    ? (dc.noteTitleAr || t('dressCode.noteTitle'))
-    : (dc.noteTitleEn || t('dressCode.noteTitle'));
-
-  const noteDesc = isAr
-    ? (dc.noteDescAr || t('dressCode.noteDesc'))
-    : (dc.noteDescEn || t('dressCode.noteDesc'));
-
-  const menColors = Array.isArray(dc.menColors) && dc.menColors.length > 0 ? dc.menColors : MEN_COLORS;
-  const womenColors = Array.isArray(dc.womenColors) && dc.womenColors.length > 0 ? dc.womenColors : WOMEN_COLORS;
+  const menColors = resolvedDc.menColors || [];
+  const womenColors = resolvedDc.womenColors || [];
+  const selectedBrownShade = resolvedDc.selectedBrownShade;
+  const selectedStyleOption = resolvedDc.selectedStyleOption;
 
   return (
     <SectionWrapper id="dress-code" alt>
@@ -98,10 +66,18 @@ const DressCode = () => {
         <ThemeHeaderCrest sectionIndex="07" />
         <h2 className="section__title font-serif">{sectionTitle}</h2>
         <p className="section__subtitle">{sectionSubtitle}</p>
+        {selectedStyleOption && (
+          <div className="dress-code-style-badge">
+            <span className="dress-code-style-badge__label">
+              {isAr ? selectedStyleOption.nameAr : selectedStyleOption.nameEn}
+            </span>
+          </div>
+        )}
         <OrnamentDivider symbol="✦" />
       </div>
 
       <div className="dress-code-grid">
+        {/* Gentlemen Card */}
         <motion.div
           className="dress-card"
           initial={{ opacity: 0, y: 30 }}
@@ -121,25 +97,28 @@ const DressCode = () => {
 
             <OrnamentDivider symbol="❧" className="dress-card__sep" />
 
-            <div className="palette-wrap">
-              <span className="palette-label font-serif">
-                {isAr ? 'درجات الألوان الموصى بها:' : 'Suggested Tone Palette:'}
-              </span>
-              <div className="palette-swatches">
-                {menColors.map((c, i) => (
-                  <div key={i} className="swatch-item" title={isAr ? c.nameAr : c.nameEn}>
-                    <span
-                      className="swatch-circle"
-                      style={{ backgroundColor: c.hex }}
-                    />
-                    <span className="swatch-name">{isAr ? c.nameAr : c.nameEn}</span>
-                  </div>
-                ))}
+            {menColors.length > 0 && (
+              <div className="palette-wrap">
+                <span className="palette-label font-serif">
+                  {isAr ? 'درجات الألوان الموصى بها:' : 'Suggested Tone Palette:'}
+                </span>
+                <div className="palette-swatches">
+                  {menColors.map((c, i) => (
+                    <div key={i} className="swatch-item" title={isAr ? c.nameAr : c.nameEn}>
+                      <span
+                        className="swatch-circle"
+                        style={{ backgroundColor: c.hex }}
+                      />
+                      <span className="swatch-name">{isAr ? c.nameAr : c.nameEn}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </motion.div>
 
+        {/* Ladies Card */}
         <motion.div
           className="dress-card"
           initial={{ opacity: 0, y: 30 }}
@@ -159,39 +138,74 @@ const DressCode = () => {
 
             <OrnamentDivider symbol="❧" className="dress-card__sep" />
 
-            <div className="palette-wrap">
-              <span className="palette-label font-serif">
-                {isAr ? 'درجات الألوان الموصى بها:' : 'Suggested Tone Palette:'}
-              </span>
-              <div className="palette-swatches">
-                {womenColors.map((c, i) => (
-                  <div key={i} className="swatch-item" title={isAr ? c.nameAr : c.nameEn}>
-                    <span
-                      className="swatch-circle"
-                      style={{ backgroundColor: c.hex }}
-                    />
-                    <span className="swatch-name">{isAr ? c.nameAr : c.nameEn}</span>
+            {/* Wedding-Specific Ladies Permitted Solid Brown Shade Showcase */}
+            {selectedBrownShade ? (
+              <div className="dress-brown-shade-showcase" data-shade-id={selectedBrownShade.id}>
+                <span className="palette-label font-serif">
+                  {isAr ? 'الدرجة المسموحة من البني السادة:' : 'Permitted Solid Brown Shade:'}
+                </span>
+                <div className="dress-brown-shade-pill">
+                  <span
+                    className="dress-brown-shade-swatch"
+                    style={{ backgroundColor: selectedBrownShade.hex }}
+                    aria-hidden="true"
+                  />
+                  <div className="dress-brown-shade-meta">
+                    <div className="dress-brown-shade-name-row">
+                      <strong className="dress-brown-shade-name font-serif">
+                        {isAr ? selectedBrownShade.nameAr : selectedBrownShade.nameEn}
+                      </strong>
+                      <span className="dress-brown-shade-tag">
+                        {isAr ? 'سادة' : 'Solid'}
+                      </span>
+                    </div>
+                    <span className="dress-brown-shade-desc">
+                      {isAr ? selectedBrownShade.descAr : selectedBrownShade.descEn}
+                    </span>
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              womenColors.length > 0 && (
+                <div className="palette-wrap">
+                  <span className="palette-label font-serif">
+                    {isAr ? 'درجات الألوان الموصى بها:' : 'Suggested Tone Palette:'}
+                  </span>
+                  <div className="palette-swatches">
+                    {womenColors.map((c, i) => (
+                      <div key={i} className="swatch-item" title={isAr ? c.nameAr : c.nameEn}>
+                        <span
+                          className="swatch-circle"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                        <span className="swatch-name">{isAr ? c.nameAr : c.nameEn}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
           </div>
         </motion.div>
       </div>
 
-      <motion.div
-        className="dress-code-note"
-        initial={{ opacity: 0, scale: 0.96 }}
-        whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.6, delay: 0.3 }}
-      >
-        <span className="dress-code-note__icon" aria-hidden="true">🤍</span>
-        <div className="dress-code-note__text">
-          <strong className="dress-code-note__title">{noteTitle}</strong>
-          <p className="dress-code-note__desc">{noteDesc}</p>
-        </div>
-      </motion.div>
+      {(noteTitle || noteDesc) && (
+        <motion.div
+          className="dress-code-note"
+          initial={{ opacity: 0, scale: 0.96 }}
+          whileInView={{ opacity: 1, scale: 1 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.6, delay: 0.3 }}
+        >
+          <span className="dress-code-note__icon" aria-hidden="true">
+            {isWedding ? '🤍' : '✨'}
+          </span>
+          <div className="dress-code-note__text">
+            {noteTitle && <strong className="dress-code-note__title">{noteTitle}</strong>}
+            {noteDesc && <p className="dress-code-note__desc">{noteDesc}</p>}
+          </div>
+        </motion.div>
+      )}
     </SectionWrapper>
   );
 };

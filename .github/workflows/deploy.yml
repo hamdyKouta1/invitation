@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_repo_overwrite:
+        description: 'Force repository weddingConfig.js to overwrite Admin-managed Firestore fields (default: false)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -52,6 +58,15 @@ jobs:
 
       - name: Verify bundle security (zero leaked privileged secrets)
         run: node scripts/verify-stage-a.mjs --bundle-only
+
+      - name: Synchronize weddingConfig to Firestore (config/wedding)
+        if: ${{ secrets.VITE_FIREBASE_ENABLED != 'false' }}
+        run: node scripts/sync-wedding-config.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          GITHUB_SHA: ${{ github.sha }}
+          SYNC_FORCE_REPO_OVERWRITE: ${{ inputs.force_repo_overwrite || 'false' }}
 
       - name: Push dist to gh-pages branch
         uses: peaceiris/actions-gh-pages@v3

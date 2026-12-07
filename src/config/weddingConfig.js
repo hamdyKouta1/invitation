@@ -74,6 +74,7 @@ const weddingConfig = {
   /**
    * ─── WEDDING DATE & TIME ─────────────────────────────────
    * date: ISO date string (YYYY-MM-DD)
+   * startTime: Canonical 24-hour event start time ("HH:MM") — Agenda item #1 derives dynamically from this
    * time: Display string
    * timeEn: English display string
    * dateTime: Full ISO datetime for countdown (Africa/Cairo timezone)
@@ -84,6 +85,7 @@ const weddingConfig = {
     dateDisplayEn: "11 September 2026",
     dayAr: "الجمعة",
     dayEn: "Friday",
+    startTime: "17:00",
     time: "٥:٠٠ مساءً",
     timeEn: "5:00 PM",
     // Full ISO datetime — used for countdown (Egypt = UTC+2)
@@ -93,6 +95,46 @@ const weddingConfig = {
     celebrationQuoteAr: "بدأ الاحتفال!",
     celebrationQuoteEn: "The celebration has begun!",
   },
+
+  /**
+   * ─── EVENT AGENDA / ORDER OF EVENTS ───────────────────────
+   * The first item (offsetMinutes: 0) derives its start time dynamically from `wedding.startTime`.
+   * Subsequent items use `offsetMinutes` (or explicit custom times edited in Owner Admin).
+   */
+  agenda: [
+    {
+      id: "ag-1",
+      offsetMinutes: 0,
+      titleAr: "استقبال الضيوف والترحيب",
+      titleEn: "Guest Arrival & Welcome Drinks",
+      descriptionAr: "بداية التجمع واستقبال الأحبة في القاعة",
+      descriptionEn: "Welcome reception and music as guests arrive",
+    },
+    {
+      id: "ag-2",
+      offsetMinutes: 90,
+      titleAr: "دخول العروسين وبدء المراسم",
+      titleEn: "Grand Entrance & Ceremony",
+      descriptionAr: "لحظة الدخول وبداية مراسم الاحتفال الرسمية",
+      descriptionEn: "The grand entrance and official celebration ceremony",
+    },
+    {
+      id: "ag-3",
+      offsetMinutes: 210,
+      titleAr: "مأدبة العشاء وتقطيع الكيك",
+      titleEn: "Dinner Reception & Cake Cutting",
+      descriptionAr: "مشاركة العشاء الاحتفالي واللحظات السعيدة",
+      descriptionEn: "Celebratory dinner, toasts, and cake cutting",
+    },
+    {
+      id: "ag-4",
+      offsetMinutes: 300,
+      titleAr: "سهرة الاحتفال والرقص",
+      titleEn: "Evening Celebration & Dancing",
+      descriptionAr: "أجمل الأوقات الموسيقية والاحتفال حتى الختام",
+      descriptionEn: "Music, joy, and dancing under the lights",
+    },
+  ],
 
   /**
    * ─── VENUE ───────────────────────────────────────────────
@@ -142,7 +184,9 @@ const weddingConfig = {
   },
 
   /**
-   * ─── DRESS CODE ───────────────────────────────────────────
+   * ─── DRESS CODE (Event-Specific & Extensible) ──────────────
+   * Each event type stores its own isolated settings under `dressCode.byEventType[eventType]`.
+   * For Wedding, `ladiesBrownShade` selects the permitted solid brown shade for ladies.
    */
   dressCode: {
     enabled: true,
@@ -162,6 +206,12 @@ const weddingConfig = {
     noteTitleEn: "",
     noteDescAr: "",
     noteDescEn: "",
+    byEventType: {
+      wedding: {
+        enabled: true,
+        ladiesBrownShade: "mocha-brown",
+      },
+    },
   },
 
   /**

@@ -70,6 +70,10 @@ if (fs.existsSync(distAssetsDir)) {
     'wedding_admin_2fa_auth',
     'wedding_admin_otp_session',
     'x-api-secret',
+    'BEGIN PRIVATE KEY',
+    'private_key_id',
+    'gserviceaccount.com',
+    '"service_account"',
   ];
 
   for (const file of jsFiles) {
@@ -295,4 +299,210 @@ assert.ok(
 );
 console.log('✅ [Phase 5] Customer Dashboard & Owner Admin separation verified (DASH-TEST-02 & OWNER-TEST-03).');
 
-console.log('\n🎉 ALL STAGE A (PHASES 1–5 + GATE 10A) ACCEPTANCE TESTS PASSED!');
+// ─── 6. Dynamic Agenda, Event-Specific Dress Code & Firestore Sync Tests ────
+const {
+  applyEventStartTimeToWedding,
+  resolveEventStartTime,
+  resolveAgendaWithStartTime,
+} = await import('file:///' + path.join(projectRoot, 'src/utils/agendaUtils.js').replace(/\\/g, '/'));
+
+const {
+  WEDDING_LADIES_BROWN_SHADES,
+  resolveDressCodeForEvent,
+} = await import('file:///' + path.join(projectRoot, 'src/config/dressCodeConfig.js').replace(/\\/g, '/'));
+
+const {
+  computeChangedConfigPaths,
+  mergeAdminManagedPaths,
+  planRepoToFirestoreSync,
+  jsObjectToFirestoreFields,
+  firestoreDocToJsObject,
+} = await import('file:///' + path.join(projectRoot, 'src/utils/configSync.js').replace(/\\/g, '/'));
+
+const { default: repoWeddingConfig } = await import(
+  'file:///' + path.join(projectRoot, 'src/config/weddingConfig.js').replace(/\\/g, '/')
+);
+
+// 6A. Agenda — Dynamic Event Start Time & Sequencing
+assert.equal(resolveEventStartTime(defaultHamdyConfig.wedding).timeEn, '5:00 PM');
+assert.equal(defaultHamdyConfig.agenda[0].timeEn, '5:00 PM', 'Agenda item #1 must match default 5:00 PM start time');
+assert.equal(defaultHamdyConfig.agenda[0].timeAr, '٥:٠٠ مساءً', 'Agenda item #1 Arabic time must match start time');
+
+const updatedWedding8pm = applyEventStartTimeToWedding(defaultHamdyConfig.wedding, '20:00');
+assert.equal(updatedWedding8pm.startTime, '20:00');
+assert.equal(updatedWedding8pm.timeEn, '8:00 PM');
+assert.equal(updatedWedding8pm.time, '٨:٠٠ مساءً');
+assert.ok(updatedWedding8pm.dateTime.includes('T20:00'), 'dateTime must stay synced with startTime');
+
+const cfgAt8pm = mergeConfig({ wedding: updatedWedding8pm });
+assert.equal(cfgAt8pm.agenda[0].timeEn, '8:00 PM', 'Agenda item #1 must automatically update to 8:00 PM');
+assert.equal(cfgAt8pm.agenda[0].timeAr, '٨:٠٠ مساءً');
+assert.equal(cfgAt8pm.agenda[1].timeEn, '9:30 PM', 'Subsequent offset item must shift chronologically to 9:30 PM');
+
+// Custom subsequent item preserved when chronologically valid, shifted when overtaken
+const customAgenda = [
+  { id: 'ag-1', offsetMinutes: 0, titleEn: 'Arrival', titleAr: 'الاستقبال' },
+  { id: 'ag-2', time24: '21:00', customTime: true, titleEn: 'Dinner', titleAr: 'العشاء' },
+];
+const agendaWith7pmStart = resolveAgendaWithStartTime(customAgenda, { startTime: '19:00' });
+assert.equal(agendaWith7pmStart[0].timeEn, '7:00 PM');
+assert.equal(agendaWith7pmStart[1].timeEn, '9:00 PM', 'Valid custom subsequent time must be preserved');
+
+const agendaWith10pmStart = resolveAgendaWithStartTime(customAgenda, { startTime: '22:00' });
+assert.equal(agendaWith10pmStart[0].timeEn, '10:00 PM');
+assert.notEqual(agendaWith10pmStart[1].timeEn, '9:00 PM', 'Overtaken subsequent item must shift to maintain sequence');
+
+// Persistence across simulated page refresh
+saveActiveConfig(cfgAt8pm);
+const reloadedAfterRefresh = getActiveConfig();
+assert.equal(reloadedAfterRefresh.wedding.startTime, '20:00');
+assert.equal(reloadedAfterRefresh.agenda[0].timeEn, '8:00 PM', 'Agenda start time must persist after refresh');
+console.log('✅ [Agenda] Dynamic event start time, sequencing, and persistence verified.');
+
+// 6B. Dress Code — Wedding Solid Brown Shade & Per-Event Isolation
+assert.ok(WEDDING_LADIES_BROWN_SHADES.length >= 6, 'Wedding must offer clear solid brown shade options');
+for (const shade of WEDDING_LADIES_BROWN_SHADES) {
+  assert.ok(/^#[0-9A-Fa-f]{6}$/.test(shade.hex), `Shade ${shade.id} must have valid hex color preview`);
+}
+
+const weddingWithDarkChoc = mergeConfig({
+  eventType: 'wedding',
+  dressCode: {
+    byEventType: {
+      wedding: { ladiesBrownShade: 'dark-chocolate' },
+      engagement: { styleOption: 'garden-chic', ladiesDescEn: 'Custom engagement attire' },
+    },
+  },
+});
+
+const resolvedWeddingDc = resolveDressCodeForEvent(weddingWithDarkChoc, 'wedding');
+assert.equal(resolvedWeddingDc.supportsLadiesBrownShade, true);
+assert.equal(resolvedWeddingDc.ladiesBrownShade, 'dark-chocolate');
+assert.equal(resolvedWeddingDc.selectedBrownShade.hex, '#4E3122');
+assert.equal(resolvedWeddingDc.selectedBrownShade.nameEn, 'Dark Chocolate');
+
+const resolvedEngagementDc = resolveDressCodeForEvent(weddingWithDarkChoc, 'engagement');
+assert.equal(resolvedEngagementDc.supportsLadiesBrownShade, false);
+assert.equal(resolvedEngagementDc.selectedBrownShade, null, 'Engagement must NOT inherit Wedding brown shade');
+assert.equal(resolvedEngagementDc.styleOption, 'garden-chic');
+assert.equal(resolvedEngagementDc.ladiesDescEn, 'Custom engagement attire');
+assert.notEqual(
+  resolvedEngagementDc.noteDescEn,
+  resolvedWeddingDc.noteDescEn,
+  'Engagement must NOT reuse Wedding dress code notes'
+);
+
+const resolvedCorporateDc = resolveDressCodeForEvent(weddingWithDarkChoc, 'corporate');
+assert.equal(resolvedCorporateDc.selectedBrownShade, null, 'Corporate must NOT inherit Wedding brown shade');
+assert.equal(resolvedCorporateDc.styleOption, 'business-formal');
+console.log('✅ [Dress Code] Wedding solid brown shade dropdown & per-event isolation verified.');
+
+// 6C. Repo-to-Firestore Sync, Conflict Prevention & Idempotency
+const initialSyncPlan = planRepoToFirestoreSync(repoWeddingConfig, null, {
+  commitSha: 'test-sha-1',
+  nowIso: '2026-12-03T10:00:00.000Z',
+});
+assert.equal(initialSyncPlan.action, 'create');
+assert.equal(initialSyncPlan.hasChanges, true);
+
+// Running sync again with same repo config must be a no-op (idempotent)
+const idempotentPlan = planRepoToFirestoreSync(repoWeddingConfig, initialSyncPlan.mergedDocument, {
+  commitSha: 'test-sha-1',
+  nowIso: '2026-12-03T10:05:00.000Z',
+});
+assert.equal(idempotentPlan.action, 'noop', 'Repeated sync with same repo must be idempotent');
+assert.equal(idempotentPlan.hasChanges, false);
+
+// Simulate Owner Admin changing start time to 8:00 PM & Wedding brown shade to espresso-brown directly in Firestore
+const adminEditedConfig = mergeConfig({
+  ...initialSyncPlan.mergedDocument,
+  wedding: applyEventStartTimeToWedding(initialSyncPlan.mergedDocument.wedding, '20:00'),
+  dressCode: {
+    ...initialSyncPlan.mergedDocument.dressCode,
+    byEventType: {
+      ...(initialSyncPlan.mergedDocument.dressCode?.byEventType || {}),
+      wedding: {
+        ...(initialSyncPlan.mergedDocument.dressCode?.byEventType?.wedding || {}),
+        ladiesBrownShade: 'espresso-brown',
+      },
+    },
+  },
+});
+const adminChangedPaths = computeChangedConfigPaths(initialSyncPlan.mergedDocument, adminEditedConfig);
+assert.ok(adminChangedPaths.includes('wedding.startTime'), 'Must detect Admin startTime edit');
+assert.ok(
+  adminChangedPaths.includes('dressCode.byEventType.wedding.ladiesBrownShade'),
+  'Must detect Admin brown shade edit'
+);
+assert.ok(adminChangedPaths.includes('agenda'), 'Must detect Admin agenda update');
+
+const liveFirestoreDocAfterAdmin = {
+  ...adminEditedConfig,
+  customUnrelatedField: 'keep-me-intact',
+  _syncMeta: mergeAdminManagedPaths(
+    initialSyncPlan.mergedDocument._syncMeta,
+    adminChangedPaths,
+    '2026-12-03T11:00:00.000Z'
+  ),
+};
+
+// Developer updates unrelated repo field (`venue.nameEn`) and pushes to GitHub
+const updatedRepoConfig = {
+  ...repoWeddingConfig,
+  venue: {
+    ...repoWeddingConfig.venue,
+    nameEn: 'Grand Nile Ballroom',
+  },
+};
+
+const conflictSafePlan = planRepoToFirestoreSync(updatedRepoConfig, liveFirestoreDocAfterAdmin, {
+  commitSha: 'test-sha-2',
+  nowIso: '2026-12-03T12:00:00.000Z',
+});
+assert.equal(conflictSafePlan.action, 'update');
+assert.ok(conflictSafePlan.updatedFields.includes('venue.nameEn'), 'Must sync changed repo venue.nameEn');
+assert.equal(conflictSafePlan.mergedDocument.venue.nameEn, 'Grand Nile Ballroom');
+assert.equal(
+  conflictSafePlan.mergedDocument.wedding.startTime,
+  '20:00',
+  'Must preserve Admin-managed wedding.startTime'
+);
+assert.equal(
+  conflictSafePlan.mergedDocument.agenda[0].timeEn,
+  '8:00 PM',
+  'Must preserve Admin-managed agenda item #1 start time'
+);
+assert.equal(
+  conflictSafePlan.mergedDocument.dressCode.byEventType.wedding.ladiesBrownShade,
+  'espresso-brown',
+  'Must preserve Admin-managed Wedding brown shade'
+);
+assert.equal(
+  conflictSafePlan.mergedDocument.customUnrelatedField,
+  'keep-me-intact',
+  'Must never drop unrelated fields on config/wedding'
+);
+assert.ok(
+  !conflictSafePlan.updateMaskFieldPaths.includes('dressCode'),
+  'Unchanged admin-managed dressCode must not be in updateMask'
+);
+
+// Firestore REST value serialization lossless round-trip
+const restFields = jsObjectToFirestoreFields(conflictSafePlan.patchDocument);
+const roundTripped = firestoreDocToJsObject({ fields: restFields });
+assert.equal(roundTripped.venue.nameEn, 'Grand Nile Ballroom');
+assert.ok(Array.isArray(roundTripped._syncMeta.adminManagedPaths));
+assert.ok(roundTripped._syncMeta.adminManagedPaths.includes('wedding.startTime'));
+
+// Verify GitHub Actions workflow preserves GitHub Pages & isolates service account secret
+const workflowYaml = fs.readFileSync(path.join(projectRoot, '.github/workflows/deploy.yml'), 'utf8');
+assert.ok(workflowYaml.includes('peaceiris/actions-gh-pages@v3'), 'Must preserve GitHub Pages gh-pages deployment');
+assert.ok(workflowYaml.includes('actions/deploy-pages@v4'), 'Must preserve GitHub Pages deployment action');
+assert.ok(!workflowYaml.includes('firebase-hosting') && !workflowYaml.includes('FirebaseExtended/action-hosting-deploy'), 'Must NOT migrate to Firebase Hosting');
+assert.ok(workflowYaml.includes('node scripts/sync-wedding-config.mjs'), 'Workflow must run Firestore sync script');
+assert.ok(workflowYaml.includes('FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'), 'Sync must use GitHub Secret');
+const buildStepBlock = workflowYaml.split('Build production bundle')[1]?.split('Verify bundle security')[0] || '';
+assert.ok(!buildStepBlock.includes('FIREBASE_SERVICE_ACCOUNT'), 'Build step must NEVER receive FIREBASE_SERVICE_ACCOUNT');
+console.log('✅ [Sync & Deployment] Conflict-safe Firestore sync, idempotency, REST serialization, and GitHub Pages workflow verified.');
+
+console.log('\n🎉 ALL STAGE A & AGENDA/DRESS-CODE/SYNC ACCEPTANCE TESTS PASSED!');
