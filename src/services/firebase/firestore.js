@@ -64,17 +64,21 @@ export const submitRSVP = async (data) => {
 
   try {
     // 1. Write private RSVP record (contains phone & attendance) to 'rsvps' collection
-    const docRef = await addDoc(collection(db, 'rsvps'), {
-      name:          trimmedName,
-      phone:         String(data.phone || '').trim(),
-      guestsCount:   Number(data.guestsCount) || 0,
-      attendance:    data.attendance || 'will_attend',
-      message:       trimmedMessage,
-      customAnswers: data.customAnswers || {},
-      language:      data.language || 'ar',
+    const rsvpPayload = {
+      name:         trimmedName,
+      phone:        String(data.phone || '').trim(),
+      guestsCount:  Number(data.guestsCount) || 0,
+      attendance:   data.attendance || 'will_attend',
+      message:      trimmedMessage,
+      language:     data.language || 'ar',
       invitationId,
-      createdAt:     serverTimestamp(),
-    });
+      createdAt:    serverTimestamp(),
+    };
+    if (data.customAnswers && typeof data.customAnswers === 'object' && Object.keys(data.customAnswers).length > 0) {
+      rsvpPayload.customAnswers = data.customAnswers;
+    }
+
+    const docRef = await addDoc(collection(db, 'rsvps'), rsvpPayload);
 
     // 2. If guest included a wish message, write a PII-free record to public 'wishes' collection (SEC-005)
     if (trimmedMessage.length > 0) {
@@ -99,8 +103,22 @@ export const submitRSVP = async (data) => {
   }
 };
 
-// ─── Wishes (Reads from PII-free 'wishes' collection — SEC-005) ───────
+// ─── Wishes (Reads from PII-free 'wishes' collection with legacy 'rsvps' fallback — SEC-005) ──
 export const getWishes = async () => {
+  const mapWishDocs = (docs) =>
+    docs
+      .map((d) => {
+        const data = d.data() || {};
+        return {
+          id: d.id,
+          name: data.name,
+          message: data.message,
+          createdAt: data.createdAt,
+        };
+      })
+      .filter((w) => w.message && String(w.message).trim().length > 0);
+
+  let publicWishes = [];
   try {
     const q = query(
       collection(db, 'wishes'),
@@ -108,16 +126,28 @@ export const getWishes = async () => {
       limit(40)
     );
     const snapshot = await getDocs(q);
-    return snapshot.docs
-      .map((d) => ({
-        id: d.id,
-        name: d.data().name,
-        message: d.data().message,
-        createdAt: d.data().createdAt,
-      }))
-      .filter((w) => w.message && w.message.trim().length > 0);
+    publicWishes = mapWishDocs(snapshot.docs);
   } catch (error) {
-    console.warn('[FirebaseService] Load wishes failed:', error);
+    console.warn('[FirebaseService] Load wishes collection failed (trying legacy rsvps fallback):', error?.code || error?.message || error);
+  }
+
+  if (publicWishes.length > 0) {
+    return publicWishes;
+  }
+
+  // Backward-compatible fallback for existing Firebase projects where guest wishes
+  // live in 'rsvps' (or before hardened 'wishes' rules are deployed).
+  // Strictly projects ONLY { id, name, message, createdAt } — never exposes phone/PII.
+  try {
+    const fallbackQuery = query(
+      collection(db, 'rsvps'),
+      orderBy('createdAt', 'desc'),
+      limit(40)
+    );
+    const fallbackSnap = await getDocs(fallbackQuery);
+    return mapWishDocs(fallbackSnap.docs);
+  } catch (fallbackErr) {
+    console.warn('[FirebaseService] Legacy rsvps wishes fallback also blocked:', fallbackErr?.code || fallbackErr?.message || fallbackErr);
     return [];
   }
 };

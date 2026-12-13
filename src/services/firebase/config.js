@@ -39,6 +39,12 @@ export const getFirebaseProjectInfo = () => ({
   customerSlug: import.meta.env.VITE_CUSTOMER_SLUG || firebaseConfig.projectId || 'default',
 });
 
+if (import.meta.env.VITE_FIREBASE_ENABLED === 'true' && !isFirebaseConfigValid()) {
+  console.error(
+    '[FirebaseConfig] VITE_FIREBASE_ENABLED is true, but VITE_FIREBASE_API_KEY or VITE_FIREBASE_PROJECT_ID is missing. Check .env (local) or GitHub Actions Secrets (production).'
+  );
+}
+
 // Prevent duplicate initialization in HMR environments
 const app = getApps().length === 0
   ? initializeApp(firebaseConfig)
