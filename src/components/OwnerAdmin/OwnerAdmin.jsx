@@ -505,19 +505,49 @@ const OwnerAdmin = ({ onClose }) => {
     const etObj = getEventTypeById(cust.eventType);
     const ogTitle = `${etObj.badgeAr} — ${cust.customerName} | ${etObj.badgeEn}`;
 
-    return `# 1. Clone Master Repository & Create Dedicated Customer Repo under "${fullRepo}"
-# (Works automatically even if hamdyKouta1/invitation is not marked as a GitHub Template)
-git clone https://github.com/hamdyKouta1/invitation.git ${slug}
+    return `# 1. Create a Minimal 2-File Customer Repo under "${fullRepo}" (NO source code cloned!)
+mkdir ${slug}
 cd ${slug}
-git remote remove origin
+git init -b main
+mkdir -p .github/workflows
+
+# 2. Place downloaded weddingConfig.js in the root of "${slug}/weddingConfig.js"
+#    and create the 15-line GitHub Actions workflow caller:
+@'
+name: Deploy Customer Invitation
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_repo_overwrite:
+        description: 'Force weddingConfig.js to overwrite Admin-managed Firestore fields'
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    uses: hamdyKouta1/invitation/.github/workflows/reusable-deploy.yml@main
+    with:
+      config_path: weddingConfig.js
+      force_repo_overwrite: \${{ inputs.force_repo_overwrite || false }}
+    secrets: inherit
+'@ | Set-Content -Encoding UTF8 .github/workflows/deploy.yml
+
+# 3. Create the Customer GitHub Repo under "${ghOwner}" and Push the 2 Files
+git add weddingConfig.js .github/workflows/deploy.yml
+git commit -m "Configure ${cust.customerName} (${cust.eventType})"
 gh repo create ${fullRepo} --public --source=. --remote=origin --push
 
-# 2. Place downloaded weddingConfig.js into src/config/weddingConfig.js
-
-# 3. Deploy Hardened Firestore Security Rules to Customer's Independent Firebase Project (${fbProj})
+# 4. Deploy Hardened Firestore Security Rules to Customer's Independent Firebase Project (${fbProj})
+#    (Run from your master invitation repo folder where firestore.rules lives)
 npx firebase-tools deploy --only firestore:rules --project ${fbProj}
 
-# 4. Configure All Per-Customer GitHub Actions Secrets on ${fullRepo} (No .env file needed)
+# 5. Configure All Per-Customer GitHub Actions Secrets on ${fullRepo} (No .env file needed)
 gh secret set VITE_BASE_PATH --repo ${fullRepo} --body "/${slug}/"
 gh secret set VITE_CUSTOMER_SLUG --repo ${fullRepo} --body "${slug}"
 gh secret set VITE_SITE_URL --repo ${fullRepo} --body "${siteUrl}"
@@ -532,13 +562,11 @@ gh secret set VITE_FIREBASE_MESSAGING_SENDER_ID --repo ${fullRepo} --body "${fbS
 gh secret set VITE_FIREBASE_APP_ID --repo ${fullRepo} --body "${fbAppId}"
 # Required for automatic repository weddingConfig.js → Firestore sync on GitHub Pages deployment:
 # Download Service Account JSON from Firebase Console → Project Settings → Service Accounts
-gh secret set FIREBASE_SERVICE_ACCOUNT --repo ${fullRepo} < path/to/${fbProj}-service-account.json
+Get-Content -Raw "path\\to\\${fbProj}-service-account.json" | gh secret set FIREBASE_SERVICE_ACCOUNT --repo ${fullRepo}
 
-# 5. Enable GitHub Pages (GitHub Actions workflow deployment) & Push to main to Auto-Deploy
+# 6. Enable GitHub Pages (GitHub Actions workflow) & Trigger First Build
 gh api -X POST repos/${fullRepo}/pages -f "build_type=workflow"
-git add -A
-git commit --allow-empty -m "Configure ${cust.customerName} (${cust.eventType})"
-git push -u origin main
+gh workflow run deploy.yml --repo ${fullRepo}
 
 # Live Customer Site URL:      ${siteUrl}
 # Customer Dashboard URL:      ${siteUrl}#dashboard

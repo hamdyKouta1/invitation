@@ -1,0 +1,167 @@
+name: Reusable Customer Invitation Deploy
+
+# ============================================================================
+# REUSABLE WORKFLOW (Option 2 — 2-File Customer Repository Architecture)
+# ============================================================================
+# Allows any customer GitHub repository to deploy a full invitation site to
+# GitHub Pages + sync weddingConfig.js to their isolated Firestore project
+# WITHOUT cloning or duplicating any React source code.
+#
+# Customer repo only needs 2 files on `main`:
+#   1. weddingConfig.js
+#   2. .github/workflows/deploy.yml (calling this workflow with `secrets: inherit`)
+# ============================================================================
+
+on:
+  workflow_call:
+    inputs:
+      engine_ref:
+        description: 'Branch or tag of hamdyKouta1/invitation engine to build with'
+        required: false
+        default: 'main'
+        type: string
+      config_path:
+        description: 'Path to weddingConfig.js inside the customer repository'
+        required: false
+        default: 'weddingConfig.js'
+        type: string
+      force_repo_overwrite:
+        description: 'Force weddingConfig.js to overwrite Admin-managed Firestore fields'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      VITE_BASE_PATH:
+        required: false
+      VITE_CUSTOMER_SLUG:
+        required: false
+      VITE_FIREBASE_ENABLED:
+        required: false
+      VITE_FIREBASE_API_KEY:
+        required: false
+      VITE_FIREBASE_AUTH_DOMAIN:
+        required: false
+      VITE_FIREBASE_PROJECT_ID:
+        required: false
+      VITE_FIREBASE_STORAGE_BUCKET:
+        required: false
+      VITE_FIREBASE_MESSAGING_SENDER_ID:
+        required: false
+      VITE_FIREBASE_APP_ID:
+        required: false
+      VITE_OG_TITLE:
+        required: false
+      VITE_OG_DESCRIPTION:
+        required: false
+      VITE_OG_IMAGE:
+        required: false
+      VITE_SITE_URL:
+        required: false
+      FIREBASE_SERVICE_ACCOUNT:
+        required: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout customer configuration repository
+        uses: actions/checkout@v4
+        with:
+          path: customer-repo
+
+      - name: Checkout invitation engine (hamdyKouta1/invitation)
+        uses: actions/checkout@v4
+        with:
+          repository: hamdyKouta1/invitation
+          ref: ${{ inputs.engine_ref }}
+          path: engine
+
+      - name: Inject customer weddingConfig.js (and optional public assets)
+        env:
+          CONFIG_PATH: ${{ inputs.config_path }}
+        run: |
+          if [ -f "customer-repo/$CONFIG_PATH" ]; then
+            cp "customer-repo/$CONFIG_PATH" "engine/src/config/weddingConfig.js"
+            echo "Injected customer-repo/$CONFIG_PATH -> engine/src/config/weddingConfig.js"
+          elif [ -f "customer-repo/src/config/weddingConfig.js" ]; then
+            cp "customer-repo/src/config/weddingConfig.js" "engine/src/config/weddingConfig.js"
+            echo "Injected customer-repo/src/config/weddingConfig.js -> engine/src/config/weddingConfig.js"
+          else
+            echo "::error::Missing weddingConfig.js in customer repository (checked $CONFIG_PATH and src/config/weddingConfig.js)."
+            exit 1
+          fi
+
+          # Optional: overlay customer-specific static assets (e.g. og-image.jpg, custom mp3) if present
+          if [ -d "customer-repo/public" ]; then
+            cp -R customer-repo/public/. engine/public/
+            echo "Copied optional customer-repo/public/ assets into engine/public/"
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install engine dependencies
+        working-directory: engine
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
+
+      - name: Build customer production bundle from GitHub Secrets
+        working-directory: engine
+        run: npm run build
+        env:
+          NODE_ENV: production
+          VITE_BASE_PATH: ${{ secrets.VITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
+          VITE_CUSTOMER_SLUG: ${{ secrets.VITE_CUSTOMER_SLUG || github.event.repository.name }}
+          VITE_FIREBASE_ENABLED: ${{ secrets.VITE_FIREBASE_ENABLED || 'true' }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_OG_TITLE: ${{ secrets.VITE_OG_TITLE }}
+          VITE_OG_DESCRIPTION: ${{ secrets.VITE_OG_DESCRIPTION }}
+          VITE_OG_IMAGE: ${{ secrets.VITE_OG_IMAGE }}
+          VITE_SITE_URL: ${{ secrets.VITE_SITE_URL }}
+          VITE_ENABLE_OWNER_ADMIN: 'false'
+
+      - name: Verify bundle security (zero leaked privileged secrets)
+        working-directory: engine
+        run: node scripts/verify-stage-a.mjs --bundle-only
+
+      - name: Synchronize customer weddingConfig to Firestore (config/wedding)
+        working-directory: engine
+        env:
+          VITE_FIREBASE_ENABLED: ${{ secrets.VITE_FIREBASE_ENABLED || 'true' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          GITHUB_SHA: ${{ github.sha }}
+          SYNC_FORCE_REPO_OVERWRITE: ${{ inputs.force_repo_overwrite || 'false' }}
+        run: |
+          if [ "$VITE_FIREBASE_ENABLED" != "false" ]; then
+            node scripts/sync-wedding-config.mjs
+          else
+            echo "Skipping Firestore sync because VITE_FIREBASE_ENABLED=false"
+          fi
+
+      - name: Upload GitHub Pages artifact (dist only)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: engine/dist
+
+      - name: Deploy directly to customer GitHub Pages URL
+        id: deployment
+        uses: actions/deploy-pages@v4
