@@ -1,98 +1,63 @@
-# 💒 موقع دعوة الزفاف التفاعلي الفاخر | Luxury Interactive Wedding Invitation
+# ✨ Event-Type Configuration Engine & Interactive Digital Invitation Platform
 
-موقع ويب تفاعلي متكامل لدعوة زفاف ملكية فاخرة، مبني بأحدث تقنيات الويب مع لوحة تحكم أمنية كاملة بالمصادقة الثنائية (2FA) ومزامنة لحظية مباشرة عبر **Google Cloud Firestore**.
-
----
-
-## ✨ المميزات الرئيسية (Key Features)
-
-- ✉️ **فتح الظرف التفاعلي (Interactive Envelope & Wax Seal):** تجربة ثلاثية الأبعاد بصرية مبهرة مع موسيقى ناعمة ومؤثرات صوتية، وتصميم مخصص للظرف والختم الشمعي لكل ثيم.
-- 🎨 **نظام الثيمات البصرية المتكامل (5 Ready-to-Use Visual Themes):**
-  - **الكلاسيكي الدافئ (`default`):** التصميم الأصلي المحفوظ (العاج الدافئ والذهب المعتق).
-  - **الفخامة الذهبية (`elegant-luxury`):** أسود أوبسيديان وذهب 24 قيراط مع ذرات ذهبية طائرة وإطارات آرت ديكو.
-  - **العصري البسيط (`minimalist-modern`):** أبيض ألاباستر، حبر كربوني، وأخضر زيتوني مع تخطيط تحريري حديث.
-  - **الرومانسي الزهري (`romantic-floral`):** حديقة ورود إنجليزية وألوان باستيل ناعمة مع بتلات متساقطة وإطارات بولارويد.
-  - **الملكي الكلاسيكي (`royal-classic`):** زمرد إمبراطوري وذهب معتق وياقوت ملكي مع تيجان زخرفية وإطارات متحفية.
-  - يدعم المعاينة الحية المؤقتة (Live Preview) دون التأثير على الزوار، والتطبيق الفوري مع الحفظ السحابي.
-- 🧩 **نظام الإعدادات الديناميكي وإدارة الأقسام (Dynamic Configuration & Custom Sections):**
-  - إضافة أقسام مخصصة جديدة (Custom Sections) بالعربية والإنجليزية مع عناوين وفقرات واقتباسات وأزرار.
-  - تعديل عناوين ونصوص الأقسام الحالية، وإعادة ترتيب الأقسام (`↑` / `↓`)، وإظهار أو إخفاء أي قسم.
-  - ترث الأقسام المضافة حديثاً الهوية البصرية للثيم النشط تلقائياً.
-- 🌐 **ثنائي اللغة كامل (Dual Language AR / EN):** دعم أصيل للغة العربية باتجاه **RTL** مع خطوط رقعة وإسكندرية ملكية، واللغة الإنجليزية مع التبديل الفوري دون إعادة تحميل الصفحة.
-- ⏳ **العد التنازلي المباشر (Dynamic Countdown):** عداد تنازلي دقيق حتى لحظة الحفل مع جملة انتهاء احتفالية قابلة للتخصيص بالعربية والإنجليزية.
-- 👨‍👩‍👧‍👦 **بطاقات العائلات (Families & Parents):** بطاقات فخمة لآباء وأمهات العروسين مع إمكانية إظهار أو إخفاء أسماء الأمهات بضغطة زر.
-- 🗺️ **المكان والخريطة (Venue & Maps):** تفاصيل موعد ومكان الحفل مع خريطة جوجل تفاعلية وزر للانتقال المباشر لتطبيق الخرائط.
-- 💌 **تأكيد الحضور الذكي (Smart RSVP):** نموذج إلكتروني مرن لتأكيد الحضور أو الاعتذار مع تحديد عدد المرافقين، وحفظ فوري في قاعدة بيانات Firestore.
-- 💬 **حائط التهاني الحي (Live Wishes Wall):** عرض رسائل وتهاني الأحبة مباشرة فور إرسالها مع بطاقات مميزة.
-- 📸 **معرض الصور التفاعلي (Photo Gallery):** استعراض صور الخطوبة والزفاف بتقنية Lightbox مع دعم الصور الطولية والعرضية.
-- 👔 **الدريس كود (Dress Code):** استعراض لوحة ألوان ملابس الحفل للرجال والسيدات.
-- 🎁 **قسم الهدايا والتحويل الرقمي (Wishlist & Gifting):**
-  - دعم التحويل المباشر عبر **Instapay** و الحساب البنكي / **IBAN** مع زر نسخ بنقرة واحدة.
-  - **قائمة هدايا تفاعلية (Gift Items):** فحص وتحديد حالة التوفر والحجز (`Available` / `Reserved`) مع إمكانية حجز الهدية مباشرة من قبل الضيف.
-- 🛡️ **لوحة إدارة وتحكم سرية متكاملة (Admin Portal & 2FA):**
-  - محمية بمصادقة ثنائية (Email + Password + OTP).
-  - إدارة كاملة للضيوف والردود وتصديرها إلى **Excel/CSV** و **JSON**.
-  - إدارة ورفع صور المعرض.
-  - **معدّل الإعدادات المباشر (Live Config Editor):** تعديل كافة بيانات الزفاف والمكان والهدايا، إدارة الثيمات (5 تصاميم)، وإدارة الأقسام الديناميكية (إضافة/تعديل/ترتيب/إخفاء) مع حفظ مباشر في سحابة Firestore لتنعكس فوراً على موقع الدعوة دون إعادة نشر الكود.
+A modern, bilingual (**Arabic RTL & English LTR**) interactive digital invitation platform powered by **React 19**, **Vite 8**, **Firebase Auth & Cloud Firestore**, and **GitHub Pages** automated deployment.
 
 ---
 
-## 🛠️ التقنيات المستخدمة (Tech Stack)
+## 🎯 Key Capabilities
 
-- **Frontend:** React 19, Vite 8, Framer Motion 13, Lucide React
-- **Internationalization:** i18next, react-i18next (Arabic RTL & English LTR)
-- **Database & Backend:** Google Cloud Firestore (Firebase 12), EmailJS / Resend (OTP Service)
-- **Styling:** Custom Luxury CSS Design System (Ivory, Gold, Blush tones)
-- **Deployment:** GitHub Pages (Automated Deployment via `gh-pages`)
+* **11 Independent Event-Type Schemas (`src/config/eventSchemas.js`):**
+  `wedding`, `engagement`, `birthday`, `private_party`, `graduation`, `baby_shower`, `anniversary`, `corporate`, `conference`, `family_reunion`, and `custom` — each with isolated fields, agenda policies, dress code presets, RSVP custom fields, and bilingual default/fallback text.
+* **6 Visual Themes (`src/config/themesConfig.js`):**
+  `default`, `elegant-luxury`, `minimalist-modern`, `romantic-floral`, `royal-classic`, and `golden-theme`.
+* **Dynamic Agenda & Start Time (`src/utils/agendaUtils.js`):**
+  The first agenda item always derives dynamically from the configured event start time (`shared.startTime`), with chronological sequence preservation and live Firestore persistence.
+* **Event-Specific Dress Code (`src/config/dressCodeConfig.js`):**
+  Includes a visual color-swatch dropdown for the Wedding ladies' permitted solid brown shade and independent style options for every other event type.
+* **Centralized Fallback Resolution (`src/utils/fallbackResolver.js`):**
+  Ensures empty, `null`, whitespace-only, or technical placeholder values never reach public guests; optional empty sections (venue map, RSVP deadline, unconfigured wishlist, disabled dress code/agenda) hide gracefully.
+* **Separated Admin & Customer Portals:**
+  * **Owner Admin (`#owner-admin`):** Dev / operator workbench (`403` blocked on customer builds) for event-type-aware configuration, live resolved preview, theme management, and customer provisioning CLI generation.
+  * **Customer Dashboard (`#dashboard`):** Per-customer Firebase Auth protected dashboard for managing private RSVPs, public wishes, and gallery photos.
+* **GitHub Pages Deployment + Conflict-Safe Firestore Sync:**
+  Pushing to `main` runs `.github/workflows/deploy.yml`, builds from per-customer GitHub Actions secrets, verifies zero leaked secrets in `dist/`, synchronizes `src/config/weddingConfig.js` → Firestore `config/wedding` via `scripts/sync-wedding-config.mjs` (preserving Admin-managed fields), and publishes to GitHub Pages.
 
 ---
 
-## 🚀 كيفية التشغيل محلياً (Quick Start)
+## 🚀 Quick Start
 
-### المتطلبات:
-- Node.js (الإصدار 18 أو أحدث)
-- npm
-
-### الخطوات:
 ```bash
-# 1. استنساخ المشروع
-git clone https://github.com/hamdyKouta1/invitation.git
-cd invitation
-
-# 2. تثبيت الحزم والمكتبات
+# 1. Install dependencies
 npm install
 
-# 3. تشغيل سيرفر التطوير المحلي
+# 2. Copy environment template & configure Firebase credentials
+cp .env.example .env
+
+# 3. Start local development server
 npm run dev
 ```
 
-افتح المتصفح على: `http://localhost:5173/` (أو الرابط الموضح في التيرمنال).
+* Public invitation: `http://localhost:5173/`
+* Customer Dashboard: `http://localhost:5173/#dashboard`
+* Owner Admin (local dev only): `http://localhost:5173/#owner-admin`
 
 ---
 
-## 🔑 فتح لوحة التحكم (Admin Portal Access)
+## 🧪 Build & Verification
 
-للدخول إلى لوحة التحكم من المتصفح:
-- محلياً: `http://localhost:5173/#admin-secret`
-- الرابط الحي: `https://hamdyKouta1.github.io/invitation/#admin-secret`
-
-> يتم سحب بيانات تسجيل الدخول من ملف البيئة المتغيرات `.env` (`VITE_ADMIN_EMAIL`, `VITE_ADMIN_PASSWORD`).
-
----
-
-## 📦 النشر على GitHub Pages (Deployment)
-
-لتحديث النسخة الحية على الإنترنت بضغطة واحدة:
 ```bash
-npm run deploy
+# Production build
+npm run build
+
+# Full automated verification suite (security, isolation, 11 event schemas, fallbacks, Firestore sync)
+npm test
+
+# Dry-run repository-to-Firestore sync plan
+node scripts/sync-wedding-config.mjs --dry-run
 ```
 
 ---
 
-## 📖 الأدلة التوضيحية الإضافية (Documentation Guides)
+## 📚 Architecture Documentation
 
-- 📘 [PROJECT_GUIDE.md](./PROJECT_GUIDE.md): الدليل الشامل لكافة إعدادات المشروع وتخصيص البيانات.
-- 🔥 [FIREBASE_INTEGRATION_GUIDE.md](./FIREBASE_INTEGRATION_GUIDE.md): دليل ربط وتفعيل الفايربيس وFirestore.
-- 🚀 [GITHUB_PUBLISHING_GUIDE.md](./GITHUB_PUBLISHING_GUIDE.md): دليل نشر وتحديث المشروع على GitHub Pages.
-- 🖼️ [HOW_TO_ADD_GALLERY_PHOTOS.md](./HOW_TO_ADD_GALLERY_PHOTOS.md): دليل إدارة ورفع صور المعرض.
-- ✉️ [MAIL_SETUP.md](./MAIL_SETUP.md): دليل إعداد خدمة إرسال رموز التحقق بالبريد (OTP 2FA).
+* [EVENT_ENGINE.md](./EVENT_ENGINE.md) — Event-Type Configuration Engine architecture, research findings, fallback matrix, and Firestore migration/sync strategy.

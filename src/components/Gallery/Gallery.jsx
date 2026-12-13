@@ -10,6 +10,7 @@ import useAnalytics, { EVENTS } from '../../hooks/useAnalytics';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import { getAssetUrl } from '../../utils/assetUtils';
 import './Gallery.css';
 
@@ -260,14 +261,10 @@ const Gallery = () => {
 
   if (!isGalleryEnabled) return null;
 
+  const model = resolvePublicInvitationModel(liveConfig, i18n.language);
   const layoutVariant = themeObj?.assets?.galleryLayout || 'masonry-classic';
-  const secCfg = liveConfig.sections?.gallery || {};
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || t('gallery.title'))
-    : (secCfg.titleEn || t('gallery.title'));
-  const sectionSubtitle = isAr
-    ? (secCfg.subtitleAr || t('gallery.subtitle'))
-    : (secCfg.subtitleEn || t('gallery.subtitle'));
+  const sectionTitle = model.gallery.title;
+  const sectionSubtitle = model.gallery.subtitle;
 
   return (
     <SectionWrapper id="gallery" alt>

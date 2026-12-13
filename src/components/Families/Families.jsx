@@ -1,9 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
+import { ExternalLink } from 'lucide-react';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
-import { getEventTypeById } from '../../config/eventTypesConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
@@ -16,7 +17,6 @@ const FamilyCard = ({
   fatherLabel,
   fatherName,
   motherName,
-  showMother = true,
   delay = 0,
   topOrnament = '✦',
   cardIndex = '01',
@@ -38,12 +38,14 @@ const FamilyCard = ({
         {familyTitle && <p className="family-card__family-title font-serif">{familyTitle}</p>}
         <p className="family-card__title">{t(titleKey)}</p>
         <h3 className="family-card__name font-script">{name}</h3>
-        <OrnamentDivider symbol="❧" className="family-card__divider" />
-        <p className="family-card__parents">
-          <span className="family-card__parent-label">{fatherLabel}</span>
-          <span className="family-card__father-name">{fatherName}</span>
-        </p>
-        {showMother && motherName && (
+        {(fatherName || motherName) && <OrnamentDivider symbol="❧" className="family-card__divider" />}
+        {fatherName && (
+          <p className="family-card__parents">
+            <span className="family-card__parent-label">{fatherLabel}</span>
+            <span className="family-card__father-name">{fatherName}</span>
+          </p>
+        )}
+        {motherName && (
           <p className="family-card__parents">
             <span className="family-card__parent-label">{t('families.and')}</span>
             <span className="family-card__mother-name">{motherName}</span>
@@ -59,26 +61,19 @@ const Families = () => {
   const isAr = i18n.language === 'ar';
   const liveConfig = useWeddingConfig() || weddingConfig;
   const activeTheme = liveConfig?.theme || 'default';
+  const model = resolvePublicInvitationModel(liveConfig, i18n.language);
 
-  if (liveConfig.sections?.families?.enabled === false) return null;
+  if (!model.hosts.enabled) return null;
 
-  const groom = liveConfig.groom || {};
-  const bride = liveConfig.bride || {};
-  const secCfg = liveConfig.sections?.families || {};
-  const eventMeta = getEventTypeById(liveConfig.eventType);
-
-  const defaultSectionTitle =
-    liveConfig.eventType && liveConfig.eventType !== 'wedding'
-      ? (isAr ? eventMeta.hostsSectionTitleAr : eventMeta.hostsSectionTitleEn)
-      : t('families.title');
-
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || defaultSectionTitle)
-    : (secCfg.titleEn || defaultSectionTitle);
-
-  const honorPhrase = isAr
-    ? (secCfg.subtitleAr || liveConfig.invitationPhraseAr)
-    : (secCfg.subtitleEn || liveConfig.invitationPhraseEn);
+  const {
+    title: sectionTitle,
+    subtitle: honorPhrase,
+    weddingFamilyCards,
+    infoCards,
+    speakers,
+    tracks,
+    registrationUrl,
+  } = model.hosts;
 
   const topOrnamentMap = {
     default: '✦',
@@ -86,6 +81,7 @@ const Families = () => {
     'minimalist-modern': '—',
     'romantic-floral': '❀',
     'royal-classic': '⚜',
+    'golden-theme': '♡',
   };
 
   const centerEmblemMap = {
@@ -94,6 +90,7 @@ const Families = () => {
     'minimalist-modern': '&',
     'romantic-floral': '❀',
     'royal-classic': '⚜',
+    'golden-theme': '♡',
   };
 
   return (
@@ -107,40 +104,155 @@ const Families = () => {
         <OrnamentDivider symbol="✦" />
       </div>
 
-      <div className={`families-grid families-grid--${activeTheme}`}>
-        <FamilyCard
-          familyTitle={isAr ? groom.familyTitleAr : groom.familyTitleEn}
-          titleKey="families.groomFamily"
-          name={isAr ? groom.name : groom.nameEn}
-          fatherLabel={t('families.sonOf')}
-          fatherName={isAr ? groom.father : (groom.fatherEn || groom.father)}
-          motherName={isAr ? groom.mother : (groom.motherEn || groom.mother)}
-          showMother={Boolean(groom.showMother)}
-          delay={0}
-          topOrnament={topOrnamentMap[activeTheme] || '✦'}
-          cardIndex="01"
-          activeTheme={activeTheme}
-        />
+      {/* Wedding-Specific Couple Family Cards */}
+      {weddingFamilyCards && (
+        <div className={`families-grid families-grid--${activeTheme}`}>
+          <FamilyCard
+            familyTitle={weddingFamilyCards.groom.familyTitle}
+            titleKey="families.groomFamily"
+            name={weddingFamilyCards.groom.name}
+            fatherLabel={t('families.sonOf')}
+            fatherName={weddingFamilyCards.groom.father}
+            motherName={weddingFamilyCards.groom.mother}
+            delay={0}
+            topOrnament={topOrnamentMap[activeTheme] || '✦'}
+            cardIndex="01"
+            activeTheme={activeTheme}
+          />
 
-        {/* Center theme-specific emblem */}
-        <div className="families-heart" aria-hidden="true">
-          <span className="families-heart__icon">{centerEmblemMap[activeTheme] || '♡'}</span>
+          <div className="families-heart" aria-hidden="true">
+            <span className="families-heart__icon">{centerEmblemMap[activeTheme] || '♡'}</span>
+          </div>
+
+          <FamilyCard
+            familyTitle={weddingFamilyCards.bride.familyTitle}
+            titleKey="families.brideFamily"
+            name={weddingFamilyCards.bride.name}
+            fatherLabel={t('families.daughterOf')}
+            fatherName={weddingFamilyCards.bride.father}
+            motherName={weddingFamilyCards.bride.mother}
+            delay={0.15}
+            topOrnament={topOrnamentMap[activeTheme] || '✦'}
+            cardIndex="02"
+            activeTheme={activeTheme}
+          />
         </div>
+      )}
 
-        <FamilyCard
-          familyTitle={isAr ? bride.familyTitleAr : bride.familyTitleEn}
-          titleKey="families.brideFamily"
-          name={isAr ? bride.name : bride.nameEn}
-          fatherLabel={t('families.daughterOf')}
-          fatherName={isAr ? bride.father : (bride.fatherEn || bride.father)}
-          motherName={isAr ? bride.mother : (bride.motherEn || bride.mother)}
-          showMother={Boolean(bride.showMother)}
-          delay={0.15}
-          topOrnament={topOrnamentMap[activeTheme] || '✦'}
-          cardIndex="02"
-          activeTheme={activeTheme}
-        />
-      </div>
+      {/* Event-Specific Highlight / Info Cards (Engagement, Birthday, Party, Graduation, Baby Shower, Anniversary, Corporate, Conference, Family Reunion, Custom) */}
+      {infoCards.length > 0 && (
+        <div
+          className="event-highlights-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '1.25rem',
+            marginTop: weddingFamilyCards ? '1.75rem' : '0.5rem',
+          }}
+        >
+          {infoCards.map((card, idx) => (
+            <motion.div
+              key={card.id || idx}
+              className={`family-card family-card--${activeTheme}`}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.6, delay: idx * 0.08 }}
+            >
+              <div className="family-card__inner" style={{ height: '100%' }}>
+                <div className="family-card__top-ornament" aria-hidden="true">{card.icon || '✦'}</div>
+                <p className="family-card__title">{card.label}</p>
+                <p className="family-card__parents" style={{ marginTop: '0.5rem', lineHeight: 1.65 }}>
+                  {card.value}
+                </p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
+
+      {/* Conference Tracks */}
+      {tracks.length > 0 && (
+        <div style={{ marginTop: '1.75rem', textAlign: 'center' }}>
+          <h3 className="family-card__family-title font-serif" style={{ marginBottom: '0.75rem' }}>
+            {isAr ? 'محاور ومسارات المؤتمر' : 'Conference Tracks & Themes'}
+          </h3>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', justifyContent: 'center' }}>
+            {tracks.map((track, idx) => (
+              <span
+                key={idx}
+                style={{
+                  padding: '0.4rem 1rem',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(201, 169, 110, 0.45)',
+                  background: 'rgba(201, 169, 110, 0.12)',
+                  fontSize: '0.9rem',
+                  fontWeight: 500,
+                }}
+              >
+                {track}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Corporate / Conference Speakers Lineup */}
+      {speakers.length > 0 && (
+        <div style={{ marginTop: '2rem' }}>
+          <h3 className="family-card__family-title font-serif" style={{ textAlign: 'center', marginBottom: '1rem' }}>
+            {isAr ? 'المتحدثون الرئيسيون' : 'Featured Speakers'}
+          </h3>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '1.15rem',
+            }}
+          >
+            {speakers.map((sp, idx) => (
+              <motion.div
+                key={sp.id || idx}
+                className={`family-card family-card--${activeTheme}`}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: idx * 0.08 }}
+              >
+                <div className="family-card__inner" style={{ height: '100%' }}>
+                  <div className="family-card__top-ornament" aria-hidden="true">🎤</div>
+                  <h4 className="family-card__family-title font-serif" style={{ margin: '0.25rem 0' }}>
+                    {sp.name}
+                  </h4>
+                  {sp.role && <p className="family-card__title" style={{ margin: '0.15rem 0' }}>{sp.role}</p>}
+                  {sp.company && <p className="family-card__parents" style={{ opacity: 0.85 }}>{sp.company}</p>}
+                  {sp.topic && (
+                    <p className="family-card__parents" style={{ marginTop: '0.45rem', fontStyle: 'italic' }}>
+                      “{sp.topic}”
+                    </p>
+                  )}
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Corporate / Conference External Registration Portal CTA */}
+      {registrationUrl && (
+        <div style={{ marginTop: '1.75rem', textAlign: 'center' }}>
+          <a
+            href={registrationUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="venue-card__cta"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none' }}
+          >
+            <ExternalLink size={16} aria-hidden="true" />
+            <span>{isAr ? 'بوابة التسجيل وحجز التذاكر ↗' : 'Official Registration Portal ↗'}</span>
+          </a>
+        </div>
+      )}
     </SectionWrapper>
   );
 };

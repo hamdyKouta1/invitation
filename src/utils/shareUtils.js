@@ -1,27 +1,26 @@
 /**
  * Share Utilities — WhatsApp, clipboard, native share
+ * Uses centralized event-specific fallback resolution so non-wedding events
+ * never share Wedding-hardcoded copy or broken URLs.
  */
 
 import { getActiveConfig } from './configManager';
+import { resolvePublicInvitationModel } from './fallbackResolver';
 
 export const buildWhatsAppUrl = (lang = 'ar', customConfig = null) => {
   const config = customConfig || getActiveConfig();
-  const template = lang === 'ar'
-    ? config.sharing.messageAr
-    : config.sharing.messageEn;
-
-  const message = template.replace('{url}', config.sharing.url);
-  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+  const model = resolvePublicInvitationModel(config, lang);
+  return `https://wa.me/?text=${encodeURIComponent(model.share.message)}`;
 };
 
 export const copyToClipboard = async (customConfig = null) => {
   const config = customConfig || getActiveConfig();
-  const url = config.sharing.url;
+  const model = resolvePublicInvitationModel(config, 'en');
+  const url = model.share.url;
   try {
     await navigator.clipboard.writeText(url);
     return true;
   } catch {
-    // Fallback for older browsers
     const textArea = document.createElement('textarea');
     textArea.value = url;
     textArea.style.cssText = 'position:fixed;left:-9999px';
@@ -38,20 +37,13 @@ export const nativeShare = async (lang = 'ar', customConfig = null) => {
   if (!navigator.share) return false;
 
   const config = customConfig || getActiveConfig();
-
-  const title = lang === 'ar'
-    ? config.meta.titleAr
-    : config.meta.titleEn;
-
-  const text = lang === 'ar'
-    ? config.meta.descriptionAr
-    : config.meta.descriptionEn;
+  const model = resolvePublicInvitationModel(config, lang);
 
   try {
     await navigator.share({
-      title,
-      text,
-      url: config.sharing.url,
+      title: model.meta.title,
+      text: model.meta.description,
+      url: model.share.url,
     });
     return true;
   } catch (err) {

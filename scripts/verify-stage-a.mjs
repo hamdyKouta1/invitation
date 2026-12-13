@@ -106,7 +106,7 @@ const { generateOTP, verifyOTP } = await import(
   'file:///' + path.join(projectRoot, 'src/services/mail/otpService.js').replace(/\\/g, '/')
 );
 
-const { EVENT_TYPES, isValidEventTypeId, getEventTypeById } = await import(
+const { EVENT_TYPES, isValidEventTypeId } = await import(
   'file:///' + path.join(projectRoot, 'src/config/eventTypesConfig.js').replace(/\\/g, '/')
 );
 
@@ -255,9 +255,10 @@ const expectedEventTypes = [
   'anniversary',
   'corporate',
   'conference',
+  'family_reunion',
   'custom',
 ];
-assert.equal(EVENT_TYPES.length, 10, 'Must support all 10 commercial event types');
+assert.equal(EVENT_TYPES.length, 11, 'Must support all 11 commercial event types (including family_reunion)');
 for (const etId of expectedEventTypes) {
   assert.ok(isValidEventTypeId(etId), `Event type ${etId} must be valid`);
   const mergedEt = mergeConfig({ eventType: etId, groom: { name: 'اختبار', nameEn: 'Test' } });
@@ -414,9 +415,17 @@ assert.equal(idempotentPlan.action, 'noop', 'Repeated sync with same repo must b
 assert.equal(idempotentPlan.hasChanges, false);
 
 // Simulate Owner Admin changing start time to 8:00 PM & Wedding brown shade to espresso-brown directly in Firestore
+const adminTiming8pm = applyEventStartTimeToWedding(initialSyncPlan.mergedDocument.wedding, '20:00');
 const adminEditedConfig = mergeConfig({
   ...initialSyncPlan.mergedDocument,
-  wedding: applyEventStartTimeToWedding(initialSyncPlan.mergedDocument.wedding, '20:00'),
+  shared: {
+    ...initialSyncPlan.mergedDocument.shared,
+    startTime: adminTiming8pm.startTime,
+    timeEn: adminTiming8pm.timeEn,
+    timeAr: adminTiming8pm.time,
+    dateTime: adminTiming8pm.dateTime,
+  },
+  wedding: adminTiming8pm,
   dressCode: {
     ...initialSyncPlan.mergedDocument.dressCode,
     byEventType: {
@@ -429,7 +438,8 @@ const adminEditedConfig = mergeConfig({
   },
 });
 const adminChangedPaths = computeChangedConfigPaths(initialSyncPlan.mergedDocument, adminEditedConfig);
-assert.ok(adminChangedPaths.includes('wedding.startTime'), 'Must detect Admin startTime edit');
+assert.ok(adminChangedPaths.includes('shared.startTime'), 'Must detect Admin shared.startTime edit');
+assert.ok(adminChangedPaths.includes('wedding.startTime'), 'Must detect Admin wedding.startTime edit');
 assert.ok(
   adminChangedPaths.includes('dressCode.byEventType.wedding.ladiesBrownShade'),
   'Must detect Admin brown shade edit'
@@ -505,4 +515,141 @@ const buildStepBlock = workflowYaml.split('Build production bundle')[1]?.split('
 assert.ok(!buildStepBlock.includes('FIREBASE_SERVICE_ACCOUNT'), 'Build step must NEVER receive FIREBASE_SERVICE_ACCOUNT');
 console.log('✅ [Sync & Deployment] Conflict-safe Firestore sync, idempotency, REST serialization, and GitHub Pages workflow verified.');
 
-console.log('\n🎉 ALL STAGE A & AGENDA/DRESS-CODE/SYNC ACCEPTANCE TESTS PASSED!');
+// ─── 7. Event-Type Schema Engine & Centralized Fallback Resolution Tests ────
+const {
+  EVENT_SCHEMAS,
+  ALL_EVENT_SCHEMA_IDS,
+  CONFIG_SCHEMA_VERSION,
+  validateEventConfig,
+} = await import('file:///' + path.join(projectRoot, 'src/config/eventSchemas.js').replace(/\\/g, '/'));
+
+const {
+  isEmptyValue,
+  migrateLegacyConfigToV2,
+  resolvePublicInvitationModel,
+} = await import('file:///' + path.join(projectRoot, 'src/utils/fallbackResolver.js').replace(/\\/g, '/'));
+
+// 7A. Verify all 11 schemas exist and are strictly isolated
+assert.equal(ALL_EVENT_SCHEMA_IDS.length, 11, 'EVENT_SCHEMAS must define all 11 event types');
+for (const etId of expectedEventTypes) {
+  assert.ok(EVENT_SCHEMAS[etId], `Schema must exist for ${etId}`);
+  const fieldKeys = EVENT_SCHEMAS[etId].fields.map((f) => f.key);
+  if (etId !== 'wedding') {
+    assert.ok(!fieldKeys.some((k) => k.startsWith('groom.') || k.startsWith('bride.')), `${etId} schema must NOT contain Wedding groom/bride fields`);
+  }
+}
+assert.ok(EVENT_SCHEMAS.birthday.fields.some((f) => f.key === 'age'), 'Birthday schema must include age');
+assert.ok(EVENT_SCHEMAS.corporate.fields.some((f) => f.key === 'speakers'), 'Corporate schema must include speakers');
+assert.ok(EVENT_SCHEMAS.conference.fields.some((f) => f.key === 'tracksEn'), 'Conference schema must include tracks');
+assert.ok(EVENT_SCHEMAS.family_reunion.fields.some((f) => f.key === 'potluckInstructionsEn'), 'Family Reunion schema must include potluckInstructions');
+assert.ok(EVENT_SCHEMAS.family_reunion.fields.some((f) => f.key === 'lodgingInfoEn'), 'Family Reunion schema must include lodgingInfo');
+
+// 7B. Per-event validation
+assert.equal(validateEventConfig(defaultHamdyConfig).valid, true);
+assert.equal(validateEventConfig({ eventType: 'invalid_type' }).valid, false);
+assert.equal(validateEventConfig({ eventType: 'birthday', shared: { date: 'not-a-date' } }).valid, false);
+assert.equal(validateEventConfig({ eventType: 'corporate', eventData: { corporate: { registrationUrl: 'javascript:alert(1)' } } }).valid, false);
+
+// 7C. Empty / null / whitespace / technical placeholder detection & fallback resolution across ALL 11 types
+assert.equal(isEmptyValue(undefined), true);
+assert.equal(isEmptyValue(null), true);
+assert.equal(isEmptyValue(''), true);
+assert.equal(isEmptyValue('   '), true);
+assert.equal(isEmptyValue('undefined'), true);
+assert.equal(isEmptyValue('null'), true);
+assert.equal(isEmptyValue('N/A'), true);
+assert.equal(isEmptyValue('Add text here'), true);
+assert.equal(isEmptyValue('Real Value'), false);
+
+for (const etId of expectedEventTypes) {
+  // Construct an intentionally empty/polluted instance with blanks, null, whitespace, and technical placeholders
+  const emptyInstance = {
+    schemaVersion: CONFIG_SCHEMA_VERSION,
+    eventType: etId,
+    shared: {
+      titleAr: '   ',
+      titleEn: 'undefined',
+      descriptionAr: null,
+      descriptionEn: 'N/A',
+      date: '',
+      startTime: '20:00',
+      endTime: '',
+      venue: { nameAr: 'Add text here', nameEn: '', addressAr: '', addressEn: '', cityAr: '', cityEn: '', mapsUrl: '' },
+      rsvp: { enabled: true, deadline: '   ' },
+    },
+    eventData: { [etId]: {} },
+    agendaByEventType: {
+      [etId]: {
+        enabled: true,
+        items: [
+          { id: 'ag-1', offsetMinutes: 0, titleEn: 'Welcome', titleAr: 'الترحيب' },
+          { id: 'ag-bad', offsetMinutes: 60, titleEn: '   ', titleAr: '' }, // Incomplete item must be filtered out!
+        ],
+      },
+    },
+    wishlist: { enabled: true, instapay: '', bankAccount: '', registryUrl: '', items: [] },
+  };
+
+  for (const lang of ['en', 'ar']) {
+    const model = resolvePublicInvitationModel(emptyInstance, lang);
+    // Must NEVER expose technical placeholders
+    const serialized = JSON.stringify({
+      hero: model.hero,
+      venue: model.venue,
+      rsvp: model.rsvp,
+      wishes: model.wishes,
+      footer: model.footer,
+    });
+    assert.ok(!serialized.includes('"undefined"') && !serialized.includes('"N/A"') && !serialized.includes('"Add text here"'), `${etId} (${lang}) must never leak technical placeholders`);
+    assert.ok(model.hero.primaryHeading.length > 0, `${etId} (${lang}) must resolve non-empty default hero heading`);
+    assert.equal(model.venue.isVenueTbd, true, `${etId} (${lang}) empty venue must trigger fallback`);
+    assert.equal(model.venue.showMap, false, `${etId} (${lang}) empty venue must hide map`);
+    assert.equal(model.venue.showDirectionsCta, false, `${etId} (${lang}) empty venue must hide directions button`);
+    assert.equal(model.rsvp.deadline, null, `${etId} (${lang}) empty deadline must be hidden`);
+    assert.equal(model.wishlist.enabled, false, `${etId} (${lang}) empty wishlist must be hidden`);
+    assert.equal(model.details.agendaItems.length, 1, `${etId} (${lang}) incomplete agenda item must be filtered out`);
+    assert.equal(model.details.agendaItems[0].time24, '20:00', `${etId} (${lang}) agenda item #1 must follow 20:00 start time`);
+    if (etId !== 'wedding') {
+      assert.ok(!model.footer.displayName.includes('Hamdy') && !model.footer.displayName.includes('Rodina'), `${etId} (${lang}) footer must NEVER leak Hamdy & Rodina`);
+      assert.equal(model.hosts.weddingFamilyCards, null, `${etId} (${lang}) must NEVER render Wedding family cards`);
+    }
+  }
+}
+
+// 7D. Verify Birthday, Corporate, and Family Reunion event-specific rendering models
+const birthdayModel = resolvePublicInvitationModel({
+  eventType: 'birthday',
+  shared: { startTime: '19:30', endTime: '23:00', venue: { nameEn: 'Skyline Lounge' }, rsvp: { deadline: 'June 1' } },
+  eventData: { birthday: { celebrantNameEn: 'Maya', age: '30', partyThemeEn: 'Disco Night', giftPolicyEn: 'No gifts please!' } },
+}, 'en');
+assert.equal(birthdayModel.hero.primaryHeading, 'Maya');
+assert.equal(birthdayModel.hero.showCoupleConnector, false, 'Birthday must NOT show couple & connector');
+assert.equal(birthdayModel.hero.milestoneBadge, 'Celebrating #30');
+assert.equal(birthdayModel.rsvp.deadline, 'June 1');
+assert.ok(birthdayModel.hosts.infoCards.some((c) => c.id === 'theme' && c.value === 'Disco Night'));
+
+const reunionModel = resolvePublicInvitationModel({
+  eventType: 'family_reunion',
+  shared: { startTime: '11:00', venue: { nameEn: 'Cedar Park' } },
+  eventData: { family_reunion: { familyNameEn: 'The Kouta Family', potluckInstructionsEn: 'Bring a side dish', lodgingInfoEn: 'Grand Hotel block code FAM26' } },
+}, 'en');
+assert.equal(reunionModel.hero.primaryHeading, 'The Kouta Family');
+assert.equal(reunionModel.dressCode.enabled, false, 'Family Reunion dress code must default to hidden unless enabled');
+assert.ok(reunionModel.hosts.infoCards.some((c) => c.id === 'potluck' && c.value.includes('side dish')));
+assert.ok(reunionModel.hosts.infoCards.some((c) => c.id === 'lodging' && c.value.includes('FAM26')));
+
+// 7E. Verify Legacy v1 Wedding backward-compatibility migration
+const migratedLegacy = migrateLegacyConfigToV2(repoWeddingConfig);
+assert.equal(migratedLegacy.schemaVersion, CONFIG_SCHEMA_VERSION);
+assert.equal(migratedLegacy.eventType, 'wedding');
+assert.equal(migratedLegacy.eventData.wedding.groom.nameEn, 'Hamdy');
+assert.equal(migratedLegacy.eventData.wedding.bride.nameEn, 'Rodina');
+assert.equal(migratedLegacy.shared.startTime, '17:00');
+const legacyWeddingModel = resolvePublicInvitationModel(repoWeddingConfig, 'en');
+assert.equal(legacyWeddingModel.hero.primaryHeading, 'Hamdy');
+assert.equal(legacyWeddingModel.hero.secondaryHeading, 'Rodina');
+assert.equal(legacyWeddingModel.hero.showCoupleConnector, true);
+assert.equal(legacyWeddingModel.details.agendaItems[0].timeDisplay, '5:00 PM');
+console.log('✅ [Event Engine & Fallbacks] All 11 independent schemas, fallback resolution, legacy v1 migration, and isolation verified.');
+
+console.log('\n🎉 ALL STAGE A & EVENT-TYPE CONFIGURATION ENGINE ACCEPTANCE TESTS PASSED!');

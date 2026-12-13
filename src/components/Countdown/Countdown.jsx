@@ -8,6 +8,7 @@ import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import './Countdown.css';
 
 const OutlineHeartSVG = ({ size = 22, className = '' }) => (
@@ -40,7 +41,7 @@ const SolidGoldenHeartBadge = ({ day }) => (
   </div>
 );
 
-const GoldenCalendarCard = ({ rawDateStr, rawDateTimeStr, isAr }) => {
+const GoldenCalendarCard = ({ rawDateStr, rawDateTimeStr, isAr, footerText }) => {
   const calendarData = useMemo(() => {
     let parsed = null;
     if (rawDateStr && /^\d{4}-\d{2}-\d{2}$/.test(rawDateStr.trim())) {
@@ -133,7 +134,7 @@ const GoldenCalendarCard = ({ rawDateStr, rawDateTimeStr, isAr }) => {
 
       <div className="golden-calendar__footer">
         <span className="golden-calendar__script font-script">
-          {isAr ? 'اليوم الذي تبدأ فيه حكايتنا للأبد' : 'The day our forever begins'}
+          {footerText || (isAr ? 'اليوم الذي تبدأ فيه حكايتنا للأبد' : 'The day our forever begins')}
         </span>
         <OutlineHeartSVG size={20} className="golden-calendar__footer-heart" />
       </div>
@@ -175,22 +176,16 @@ const Countdown = () => {
   const activeTheme = liveConfig?.theme || 'default';
   const themeObj = getThemeById(activeTheme);
   const isGoldenTheme = activeTheme === 'golden-theme';
+  const model = resolvePublicInvitationModel(liveConfig, i18n.language);
 
   const { days, hours, minutes, seconds, isComplete, isReady } =
-    useCountdown(liveConfig.wedding?.dateTime);
+    useCountdown(model.countdown.dateTime);
 
-  if (liveConfig.sections?.countdown?.enabled === false) return null;
+  if (!model.countdown.enabled) return null;
 
-  const celebrationQuote = isAr
-    ? (liveConfig.wedding?.celebrationQuoteAr || t('countdown.celebration'))
-    : (liveConfig.wedding?.celebrationQuoteEn || t('countdown.celebration'));
-
-  const secCfg = liveConfig.sections?.countdown || {};
-  const defaultGoldenTitle = isAr ? 'العد التنازلي للحظتنا الأبدية' : 'Counting Down to Forever';
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || (isGoldenTheme ? defaultGoldenTitle : t('countdown.title')))
-    : (secCfg.titleEn || (isGoldenTheme ? defaultGoldenTitle : t('countdown.title')));
-  const sectionSubtitle = isAr ? secCfg.subtitleAr : secCfg.subtitleEn;
+  const celebrationQuote = model.countdown.celebrationQuote;
+  const sectionTitle = isGoldenTheme ? model.countdown.goldenTitle : model.countdown.title;
+  const sectionSubtitle = model.countdown.subtitle;
 
   const sepMap = {
     default: ':',
@@ -253,16 +248,13 @@ const Countdown = () => {
 
       {isGoldenTheme && (
         <div className="golden-countdown-extras">
-          <p className="golden-countdown__caption">
-            {isAr
-              ? 'كل ثانية تقربنا أكثر إلى بدايتنا الأبدية.'
-              : 'Every second brings us closer to our forever.'}
-          </p>
+          <p className="golden-countdown__caption">{model.countdown.caption}</p>
 
           <GoldenCalendarCard
-            rawDateStr={liveConfig.wedding?.date}
-            rawDateTimeStr={liveConfig.wedding?.dateTime}
+            rawDateStr={model.countdown.date}
+            rawDateTimeStr={model.countdown.dateTime}
             isAr={isAr}
+            footerText={model.countdown.calendarFooter}
           />
         </div>
       )}

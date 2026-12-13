@@ -6,7 +6,6 @@ import {
   Plus,
   Trash2,
   Download,
-  Upload,
   LogOut,
   ExternalLink,
   CheckCircle,
@@ -14,12 +13,7 @@ import {
   Lock,
   Mail,
   Sparkles,
-  HeartHandshake,
   Music,
-  Calendar,
-  Clock,
-  Shirt,
-  ChevronDown,
   Save,
   ShieldAlert,
   ShieldCheck,
@@ -44,17 +38,7 @@ import {
   mergeConfig,
   clone,
 } from '../../utils/configManager';
-import {
-  applyEventStartTimeToWedding,
-  resolveEventStartTime,
-  resolveAgendaWithStartTime,
-  DEFAULT_AGENDA_TEMPLATES,
-} from '../../utils/agendaUtils';
-import {
-  WEDDING_LADIES_BROWN_SHADES,
-  getDressCodePresetForEventType,
-  resolveDressCodeForEvent,
-} from '../../config/dressCodeConfig';
+import { validateEventConfig } from '../../config/eventSchemas';
 import {
   computeChangedConfigPaths,
   mergeAdminManagedPaths,
@@ -64,6 +48,7 @@ import { DEFAULT_THEME_ID, WEDDING_THEMES, getThemeById } from '../../config/the
 import { EVENT_TYPES, DEFAULT_EVENT_TYPE_ID, getEventTypeById } from '../../config/eventTypesConfig';
 import ThemeManager from '../Admin/ThemeManager';
 import DynamicSectionsEditor from '../Admin/DynamicSectionsEditor';
+import EventSchemaConfigurator from './EventSchemaConfigurator';
 import '../Admin/AdminPortal.css';
 
 const FIREBASE_ENABLED = import.meta.env.VITE_FIREBASE_ENABLED === 'true';
@@ -144,13 +129,6 @@ const OwnerAdmin = ({ onClose }) => {
   // Baseline config snapshot loaded from Firestore/localStorage to accurately track Admin-edited paths
   const baselineConfigRef = useRef(getActiveConfig());
 
-  // Event-specific Dress Code editor state
-  const [dressCodeEventType, setDressCodeEventType] = useState(
-    () => getActiveConfig().eventType || DEFAULT_EVENT_TYPE_ID
-  );
-  const [shadeDropdownOpen, setShadeDropdownOpen] = useState(false);
-  const shadeDropdownRef = useRef(null);
-
   const showToast = (msg, type = 'success') => {
     setToastMessage({ text: msg, type });
     setTimeout(() => setToastMessage(null), 3500);
@@ -176,7 +154,6 @@ const OwnerAdmin = ({ onClose }) => {
           const merged = mergeConfig(cloudConfig);
           setConfigData(merged);
           setActiveThemeId(merged.theme || DEFAULT_THEME_ID);
-          setDressCodeEventType(merged.eventType || DEFAULT_EVENT_TYPE_ID);
           baselineConfigRef.current = merged;
         }
       })
@@ -187,18 +164,6 @@ const OwnerAdmin = ({ onClose }) => {
       cancelled = true;
     };
   }, []);
-
-  // Close color shade dropdown on outside click
-  useEffect(() => {
-    if (!shadeDropdownOpen) return;
-    const handleClickOutside = (e) => {
-      if (shadeDropdownRef.current && !shadeDropdownRef.current.contains(e.target)) {
-        setShadeDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [shadeDropdownOpen]);
 
   const saveCustomersRegistry = (nextList) => {
     setCustomers(nextList);
@@ -370,173 +335,49 @@ const OwnerAdmin = ({ onClose }) => {
   const handleLoadCustomerIntoConfigurator = (cust) => {
     setSelectedCustomer(cust);
     const nextEventType = cust.eventType || DEFAULT_EVENT_TYPE_ID;
-    setDressCodeEventType(nextEventType);
-    setConfigData((prev) => ({
-      ...clone(prev),
-      eventType: nextEventType,
-      theme: cust.themeId || DEFAULT_THEME_ID,
-      rsvp: {
-        ...(prev.rsvp || {}),
-        invitationId: `${cust.customerSlug}-rsvp`,
-      },
-      sharing: {
-        ...(prev.sharing || {}),
-        url: cust.deploymentUrl || prev.sharing?.url,
-      },
-    }));
+    setConfigData((prev) =>
+      mergeConfig({
+        ...clone(prev),
+        eventType: nextEventType,
+        theme: cust.themeId || DEFAULT_THEME_ID,
+        rsvp: {
+          ...(prev.rsvp || {}),
+          invitationId: `${cust.customerSlug}-rsvp`,
+        },
+        sharing: {
+          ...(prev.sharing || {}),
+          url: cust.deploymentUrl || prev.sharing?.url,
+        },
+      })
+    );
     setActiveTab('config');
     showToast(`تم تحميل إعدادات العميل "${cust.customerName}" للتجهيز`);
   };
 
   // ─── Configurator Actions ───
   const handleConfigChange = (section, field, value) => {
-    if (!section && field === 'eventType') {
-      setDressCodeEventType(value);
-      setShadeDropdownOpen(false);
-    }
     setConfigData((prev) => {
       const next = clone(prev) || {};
       if (section) {
         if (!next[section]) next[section] = {};
         next[section][field] = value;
 
-        // Keep wedding.dateTime date part aligned when wedding.date changes
-        if (section === 'wedding' && field === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-          const start = resolveEventStartTime(next.wedding);
-          if (typeof next.wedding.dateTime === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(next.wedding.dateTime)) {
-            next.wedding.dateTime = next.wedding.dateTime.replace(/^\d{4}-\d{2}-\d{2}/, value);
-          } else {
-            next.wedding.dateTime = `${value}T${start.startTime}:00+02:00`;
-          }
+        // Keep Schema v2 shared mirror and sections visibility synchronized
+        if (['rsvp', 'gallery', 'music', 'venue', 'sharing', 'meta', 'analytics'].includes(section)) {
+          if (!next.shared) next.shared = {};
+          if (!next.shared[section]) next.shared[section] = {};
+          next.shared[section][field] = value;
         }
-
-        // Keep startTime, timeEn, time, and Agenda item #1 synced if wedding.dateTime changes directly
-        if (section === 'wedding' && field === 'dateTime' && /T\d{2}:\d{2}/.test(String(value))) {
-          const match = String(value).match(/T(\d{2}:\d{2})/);
-          if (match) {
-            next.wedding = applyEventStartTimeToWedding(next.wedding, match[1]);
-            next.agenda = resolveAgendaWithStartTime(next.agenda, next.wedding, { fallbackToDefaults: true });
-          }
+        if (field === 'enabled' && ['rsvp', 'gallery', 'dressCode', 'wishlist'].includes(section)) {
+          if (!next.sections) next.sections = {};
+          next.sections[section] = {
+            ...(next.sections[section] || {}),
+            enabled: Boolean(value),
+          };
         }
       } else {
         next[field] = value;
       }
-      return next;
-    });
-  };
-
-  // ─── Dynamic Event Start Time & Agenda Actions ───
-  const handleEventStartTimeChange = (hhmmValue) => {
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      const nextWedding = applyEventStartTimeToWedding(next.wedding || {}, hhmmValue);
-      next.wedding = nextWedding;
-      next.agenda = resolveAgendaWithStartTime(next.agenda, nextWedding, { fallbackToDefaults: true });
-      return next;
-    });
-  };
-
-  const handleUpdateAgendaItemField = (index, field, value) => {
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      const currentAgenda = resolveAgendaWithStartTime(next.agenda, next.wedding, {
-        fallbackToDefaults: true,
-      });
-      if (!currentAgenda[index]) return prev;
-      currentAgenda[index] = {
-        ...currentAgenda[index],
-        [field]: value,
-      };
-      next.agenda = resolveAgendaWithStartTime(currentAgenda, next.wedding);
-      return next;
-    });
-  };
-
-  const handleUpdateAgendaItemTime = (index, hhmmValue) => {
-    // First agenda item ALWAYS follows the configured event start time
-    if (index === 0) {
-      handleEventStartTimeChange(hhmmValue);
-      return;
-    }
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      const currentAgenda = resolveAgendaWithStartTime(next.agenda, next.wedding, {
-        fallbackToDefaults: true,
-      });
-      if (!currentAgenda[index]) return prev;
-      currentAgenda[index] = {
-        ...currentAgenda[index],
-        time24: hhmmValue,
-        timeEn: '',
-        timeAr: '',
-        customTime: true,
-      };
-      next.agenda = resolveAgendaWithStartTime(currentAgenda, next.wedding);
-      return next;
-    });
-  };
-
-  const handleAddAgendaItem = () => {
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      const currentAgenda = resolveAgendaWithStartTime(next.agenda, next.wedding, {
-        fallbackToDefaults: true,
-      });
-      const lastOffset =
-        currentAgenda.length > 0 && typeof currentAgenda[currentAgenda.length - 1].offsetMinutes === 'number'
-          ? currentAgenda[currentAgenda.length - 1].offsetMinutes
-          : 0;
-      currentAgenda.push({
-        id: `ag-${Date.now()}`,
-        offsetMinutes: lastOffset + 60,
-        titleAr: 'فقرة جديدة',
-        titleEn: 'New Agenda Moment',
-        descriptionAr: '',
-        descriptionEn: '',
-      });
-      next.agenda = resolveAgendaWithStartTime(currentAgenda, next.wedding);
-      return next;
-    });
-  };
-
-  const handleDeleteAgendaItem = (index) => {
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      const currentAgenda = resolveAgendaWithStartTime(next.agenda, next.wedding, {
-        fallbackToDefaults: true,
-      });
-      if (currentAgenda.length <= 1) {
-        showToast('يجب أن تحتوي الأجندة على فقرة واحدة على الأقل مرتبطة بوقت البدء', 'error');
-        return prev;
-      }
-      currentAgenda.splice(index, 1);
-      next.agenda = resolveAgendaWithStartTime(currentAgenda, next.wedding);
-      return next;
-    });
-  };
-
-  const handleResetDefaultAgenda = () => {
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      next.agenda = resolveAgendaWithStartTime(DEFAULT_AGENDA_TEMPLATES, next.wedding);
-      return next;
-    });
-    showToast('تمت استعادة الأجندة الافتراضية المرتبطة بوقت البدء');
-  };
-
-  // ─── Event-Specific Dress Code Actions (Strictly Isolated per Event Type) ───
-  const handleEventDressCodeChange = (targetEventType, field, value) => {
-    setConfigData((prev) => {
-      const next = clone(prev) || {};
-      if (!next.dressCode) next.dressCode = { enabled: true };
-      if (!next.dressCode.byEventType || typeof next.dressCode.byEventType !== 'object') {
-        next.dressCode.byEventType = {};
-      }
-      const prevEntry = next.dressCode.byEventType[targetEventType] || {};
-      next.dressCode.byEventType[targetEventType] = {
-        ...prevEntry,
-        [field]: value,
-      };
       return next;
     });
   };
@@ -589,6 +430,11 @@ const OwnerAdmin = ({ onClose }) => {
   };
 
   const persistOwnerConfig = async (rawNextConfig, successMessage) => {
+    const check = validateEventConfig(rawNextConfig);
+    if (!check.valid) {
+      showToast(`خطأ في الإعدادات: ${check.errors[0]}`, 'error');
+      return;
+    }
     setSavingConfig(true);
     try {
       const normalizedNext = mergeConfig(rawNextConfig);
@@ -641,7 +487,6 @@ const OwnerAdmin = ({ onClose }) => {
     const fresh = getActiveConfig();
     setConfigData(fresh);
     setActiveThemeId(fresh.theme || DEFAULT_THEME_ID);
-    setDressCodeEventType(fresh.eventType || DEFAULT_EVENT_TYPE_ID);
     baselineConfigRef.current = fresh;
     showToast('تمت استعادة الإعدادات الافتراضية');
   };
@@ -793,16 +638,6 @@ VITE_FIREBASE_APP_ID=${cust.firebaseAppId || ''}
       </div>
     );
   }
-
-  const resolvedStartTime = resolveEventStartTime(configData.wedding);
-  const resolvedAgendaItems = resolveAgendaWithStartTime(configData.agenda, configData.wedding, {
-    fallbackToDefaults: true,
-  });
-  const activeDcEventType = dressCodeEventType || configData.eventType || DEFAULT_EVENT_TYPE_ID;
-  const activeDcEventMeta = getEventTypeById(activeDcEventType);
-  const activeDcPreset = getDressCodePresetForEventType(activeDcEventType);
-  const resolvedDcPreview = resolveDressCodeForEvent(configData, activeDcEventType);
-  const activeDcRawEntry = configData.dressCode?.byEventType?.[activeDcEventType] || {};
 
   return (
     <div className="admin-portal-fullpage">
@@ -1212,7 +1047,7 @@ VITE_FIREBASE_APP_ID=${cust.firebaseAppId || ''}
               <div>
                 <h2 className="admin-section-title font-serif">تجهيز إعدادات المناسبة والمحتوى للعميل</h2>
                 <p className="admin-section-desc">
-                  اختر نوع المناسبة (10 أنواع مدعومة)، وعدّل البيانات، الأقسام الديناميكية، وقائمة الهدايا، ثم قم بتحميل ملف <code>weddingConfig.js</code> أو حفظه في مشروع Firebase الخاص بالعميل.
+                  اختر نوع المناسبة (11 نوعاً مدعوماً بمخططات مستقلة)، وعدّل البيانات المشتركة والخاصة، الأجندة، الدريس كود، والأقسام الديناميكية، ثم احفظ مباشرة في Firestore أو صدّر <code>weddingConfig.js</code>.
                 </p>
               </div>
               <div className="admin-btn-group">
@@ -1238,570 +1073,14 @@ VITE_FIREBASE_APP_ID=${cust.firebaseAppId || ''}
             </div>
 
             <div className="admin-config-grid">
-              {/* Event Type Selector Card (Phase 3 — 10 Event Types) */}
-              <div className="admin-card">
-                <h3 className="admin-card-title">
-                  <Sparkles size={20} />
-                  نوع المناسبة (Event Type Engine — 10 أنواع مدعومة)
-                </h3>
-                <div className="admin-form-grid-2">
-                  <div className="admin-form-group" style={{ gridColumn: '1 / -1' }}>
-                    <label className="admin-label">اختر نوع المناسبة</label>
-                    <select
-                      className="admin-input admin-select"
-                      value={configData.eventType || DEFAULT_EVENT_TYPE_ID}
-                      onChange={(e) => handleConfigChange(null, 'eventType', e.target.value)}
-                    >
-                      {EVENT_TYPES.map((et) => (
-                        <option key={et.id} value={et.id}>
-                          {et.nameAr} — ({et.mode})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Couple / Honoree Details */}
-              <div className="admin-card">
-                <h3 className="admin-card-title">
-                  <HeartHandshake size={20} />
-                  بيانات أصحاب المناسبة والعائلات (Couple / Honorees & Hosts)
-                </h3>
-                <div className="admin-form-grid-2">
-                  <div className="admin-form-group">
-                    <label className="admin-label">الاسم الأول / صاحب المناسبة (بالعربي)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.groom?.name || ''}
-                      onChange={(e) => handleConfigChange('groom', 'name', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">الاسم الأول / صاحب المناسبة (English)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.groom?.nameEn || ''}
-                      onChange={(e) => handleConfigChange('groom', 'nameEn', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">الاسم الثاني / الشريك (بالعربي)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.bride?.name || ''}
-                      onChange={(e) => handleConfigChange('bride', 'name', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">الاسم الثاني / الشريك (English)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.bride?.nameEn || ''}
-                      onChange={(e) => handleConfigChange('bride', 'nameEn', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">لقب العائلة الأولى (بالعربي)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.groom?.familyTitleAr || ''}
-                      onChange={(e) => handleConfigChange('groom', 'familyTitleAr', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">لقب العائلة الثانية (بالعربي)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.bride?.familyTitleAr || ''}
-                      onChange={(e) => handleConfigChange('bride', 'familyTitleAr', e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Date & Venue */}
-              <div className="admin-card">
-                <h3 className="admin-card-title">
-                  <Calendar size={20} />
-                  الموعد والمكان (Date, Event Start Time &amp; Venue)
-                </h3>
-                <div className="admin-form-grid-2">
-                  <div className="admin-form-group">
-                    <label className="admin-label">التاريخ (YYYY-MM-DD)</label>
-                    <input
-                      type="date"
-                      className="admin-input"
-                      value={configData.wedding?.date || ''}
-                      onChange={(e) => handleConfigChange('wedding', 'date', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">
-                      <Clock size={14} style={{ display: 'inline', marginInlineEnd: 6 }} />
-                      وقت بدء المناسبة (Event Start Time — يضبط الفقرة الأولى تلقائياً)
-                    </label>
-                    <input
-                      type="time"
-                      className="admin-input"
-                      style={{ direction: 'ltr', textAlign: 'left' }}
-                      value={resolvedStartTime.startTime}
-                      onChange={(e) => handleEventStartTimeChange(e.target.value)}
-                    />
-                    <span className="admin-field-hint">
-                      العرض المباشر: <strong>{resolvedStartTime.timeEn}</strong> — <strong>{resolvedStartTime.timeAr}</strong>
-                    </span>
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">تاريخ ISO للعد التنازلي</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      style={{ direction: 'ltr', textAlign: 'left' }}
-                      value={configData.wedding?.dateTime || ''}
-                      onChange={(e) => handleConfigChange('wedding', 'dateTime', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">عرض التاريخ (بالعربي)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.wedding?.dateDisplay || ''}
-                      onChange={(e) => handleConfigChange('wedding', 'dateDisplay', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">عرض التاريخ (English)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.wedding?.dateDisplayEn || ''}
-                      onChange={(e) => handleConfigChange('wedding', 'dateDisplayEn', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">اسم المكان / القاعة (بالعربي)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.venue?.nameAr || ''}
-                      onChange={(e) => handleConfigChange('venue', 'nameAr', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">اسم المكان / القاعة (English)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      value={configData.venue?.nameEn || ''}
-                      onChange={(e) => handleConfigChange('venue', 'nameEn', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group" style={{ gridColumn: '1 / -1' }}>
-                    <label className="admin-label">رابط خرائط جوجل (Google Maps URL)</label>
-                    <input
-                      type="url"
-                      className="admin-input"
-                      value={configData.venue?.mapsUrl || ''}
-                      onChange={(e) => handleConfigChange('venue', 'mapsUrl', e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Dynamic Event Agenda Editor */}
-              <div className="admin-card">
-                <div className="admin-section-header" style={{ marginBottom: '0.85rem' }}>
-                  <h3 className="admin-card-title" style={{ margin: 0 }}>
-                    <Clock size={20} />
-                    أجندة وبرنامج المناسبة (Dynamic Event Agenda)
-                  </h3>
-                  <div className="admin-btn-group">
-                    <button
-                      type="button"
-                      onClick={handleAddAgendaItem}
-                      className="admin-btn admin-btn--primary admin-btn--sm"
-                    >
-                      <Plus size={15} />
-                      <span>إضافة فقرة</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetDefaultAgenda}
-                      className="admin-btn admin-btn--outline admin-btn--sm"
-                    >
-                      استعادة الافتراضي
-                    </button>
-                  </div>
-                </div>
-
-                <div className="admin-sync-notice">
-                  <Clock size={16} />
-                  <span>
-                    الفقرة الأولى مرتبطة تلقائياً بوقت بدء المناسبة المحدد أعلاه (
-                    <strong>{resolvedStartTime.timeEn}</strong> / <strong>{resolvedStartTime.timeAr}</strong>
-                    ). تعديل وقت البدء يحدّث الفقرة الأولى ويحافظ على التسلسل الزمني تلقائياً.
-                  </span>
-                </div>
-
-                <div className="admin-agenda-list">
-                  {resolvedAgendaItems.map((slot, idx) => {
-                    const isFirst = idx === 0;
-                    return (
-                      <div key={slot.id || idx} className={`admin-agenda-row ${isFirst ? 'admin-agenda-row--primary' : ''}`}>
-                        <div className="admin-agenda-row__top">
-                          <div className="admin-agenda-row__title-group">
-                            <strong>#{idx + 1}</strong>
-                            <span className="admin-agenda-time-pill">
-                              {slot.timeEn} · {slot.timeAr}
-                            </span>
-                            {isFirst && (
-                              <span className="admin-badge-gold">
-                                مرتبط تلقائياً بوقت البدء (Synced with Start Time)
-                              </span>
-                            )}
-                          </div>
-                          {!isFirst && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAgendaItem(idx)}
-                              className="admin-btn admin-btn--danger-sm"
-                            >
-                              <Trash2 size={14} /> حذف
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="admin-form-grid-2">
-                          <div className="admin-form-group">
-                            <label className="admin-label">
-                              {isFirst ? 'وقت الفقرة الأولى (يتبع وقت بدء المناسبة)' : 'وقت الفقرة (Time)'}
-                            </label>
-                            <input
-                              type="time"
-                              className="admin-input"
-                              style={{ direction: 'ltr', textAlign: 'left' }}
-                              value={slot.time24 || resolvedStartTime.startTime}
-                              onChange={(e) => handleUpdateAgendaItemTime(idx, e.target.value)}
-                            />
-                          </div>
-                          <div className="admin-form-group">
-                            <label className="admin-label">عنوان الفقرة (بالعربي)</label>
-                            <input
-                              type="text"
-                              className="admin-input"
-                              value={slot.titleAr || ''}
-                              onChange={(e) => handleUpdateAgendaItemField(idx, 'titleAr', e.target.value)}
-                            />
-                          </div>
-                          <div className="admin-form-group">
-                            <label className="admin-label">عنوان الفقرة (English)</label>
-                            <input
-                              type="text"
-                              className="admin-input"
-                              style={{ direction: 'ltr', textAlign: 'left' }}
-                              value={slot.titleEn || ''}
-                              onChange={(e) => handleUpdateAgendaItemField(idx, 'titleEn', e.target.value)}
-                            />
-                          </div>
-                          <div className="admin-form-group">
-                            <label className="admin-label">وصف مختصر (بالعربي)</label>
-                            <input
-                              type="text"
-                              className="admin-input"
-                              value={slot.descriptionAr || ''}
-                              onChange={(e) => handleUpdateAgendaItemField(idx, 'descriptionAr', e.target.value)}
-                            />
-                          </div>
-                          <div className="admin-form-group" style={{ gridColumn: '1 / -1' }}>
-                            <label className="admin-label">وصف مختصر (English)</label>
-                            <input
-                              type="text"
-                              className="admin-input"
-                              style={{ direction: 'ltr', textAlign: 'left' }}
-                              value={slot.descriptionEn || ''}
-                              onChange={(e) => handleUpdateAgendaItemField(idx, 'descriptionEn', e.target.value)}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="admin-form-actions" style={{ marginTop: '1rem' }}>
-                  <button
-                    type="button"
-                    onClick={handleSaveConfig}
-                    disabled={savingConfig}
-                    className="admin-btn admin-btn--primary admin-btn--sm"
-                  >
-                    <Save size={16} />
-                    <span>{savingConfig ? 'جارٍ الحفظ...' : 'حفظ الأجندة في Firestore'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Event-Specific Dress Code Configuration */}
-              <div className="admin-card">
-                <div className="admin-section-header" style={{ marginBottom: '0.85rem' }}>
-                  <h3 className="admin-card-title" style={{ margin: 0 }}>
-                    <Shirt size={20} />
-                    إعدادات دليل الأناقة (Event-Specific Dress Code)
-                  </h3>
-                  <span className="admin-badge-gold">
-                    معزول لكل نوع مناسبة
-                  </span>
-                </div>
-
-                <div className="admin-form-grid-2" style={{ marginBottom: '1rem' }}>
-                  <div className="admin-form-group">
-                    <label className="admin-label">اختر نوع المناسبة لتخصيص الدريس كود الخاص بها</label>
-                    <select
-                      className="admin-input admin-select"
-                      value={activeDcEventType}
-                      onChange={(e) => {
-                        setDressCodeEventType(e.target.value);
-                        setShadeDropdownOpen(false);
-                      }}
-                    >
-                      {EVENT_TYPES.map((et) => (
-                        <option key={et.id} value={et.id}>
-                          {et.nameAr} {et.id === (configData.eventType || DEFAULT_EVENT_TYPE_ID) ? '★ (المناسبة الحالية)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="admin-form-group" style={{ justifyContent: 'flex-end' }}>
-                    <label className="admin-toggle-label" style={{ fontWeight: 600 }}>
-                      <input
-                        type="checkbox"
-                        checked={activeDcRawEntry.enabled !== false && configData.dressCode?.enabled !== false}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          handleEventDressCodeChange(activeDcEventType, 'enabled', checked);
-                          if (activeDcEventType === (configData.eventType || DEFAULT_EVENT_TYPE_ID) && checked && configData.dressCode?.enabled === false) {
-                            handleConfigChange('dressCode', 'enabled', true);
-                          }
-                        }}
-                      />
-                      <span>تفعيل قسم الدريس كود لـ {activeDcEventMeta.nameAr.split(' (')[0]}</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Wedding-Specific: Ladies Permitted Solid Brown Shade Dropdown with Color Swatch Previews */}
-                {activeDcPreset.supportsLadiesBrownShade ? (
-                  <div className="admin-dress-shade-box" ref={shadeDropdownRef}>
-                    <label className="admin-label" style={{ marginBottom: '0.5rem', display: 'block' }}>
-                      درجة اللون البني السادة المسموحة للسيدات في الزفاف (Wedding Ladies&apos; Permitted Solid Brown Shade)
-                    </label>
-
-                    <div className="admin-color-dropdown">
-                      <button
-                        type="button"
-                        className="admin-color-dropdown__trigger"
-                        aria-haspopup="listbox"
-                        aria-expanded={shadeDropdownOpen}
-                        onClick={() => setShadeDropdownOpen((o) => !o)}
-                      >
-                        <span className="admin-color-dropdown__selected">
-                          <span
-                            className="admin-color-swatch-dot"
-                            style={{ backgroundColor: resolvedDcPreview.selectedBrownShade?.hex || '#7B543C' }}
-                          />
-                          <span className="admin-color-dropdown__labels">
-                            <strong>
-                              {resolvedDcPreview.selectedBrownShade?.nameEn} — {resolvedDcPreview.selectedBrownShade?.nameAr}
-                            </strong>
-                            <small>
-                              {resolvedDcPreview.selectedBrownShade?.descEn} ({resolvedDcPreview.selectedBrownShade?.hex})
-                            </small>
-                          </span>
-                        </span>
-                        <ChevronDown size={18} className={`admin-color-dropdown__chevron ${shadeDropdownOpen ? 'is-open' : ''}`} />
-                      </button>
-
-                      {shadeDropdownOpen && (
-                        <div className="admin-color-dropdown__menu" role="listbox" aria-label="Ladies solid brown shades">
-                          {WEDDING_LADIES_BROWN_SHADES.map((shade) => {
-                            const isSelected = shade.id === resolvedDcPreview.ladiesBrownShade;
-                            return (
-                              <button
-                                key={shade.id}
-                                type="button"
-                                role="option"
-                                aria-selected={isSelected}
-                                className={`admin-color-dropdown__option ${isSelected ? 'is-selected' : ''}`}
-                                onClick={() => {
-                                  handleEventDressCodeChange('wedding', 'ladiesBrownShade', shade.id);
-                                  setShadeDropdownOpen(false);
-                                }}
-                              >
-                                <span
-                                  className="admin-color-swatch-dot"
-                                  style={{ backgroundColor: shade.hex }}
-                                />
-                                <span className="admin-color-dropdown__labels">
-                                  <strong>{shade.nameEn} — {shade.nameAr}</strong>
-                                  <small>{shade.descAr} · {shade.hex}</small>
-                                </span>
-                                {isSelected && <Check size={16} className="admin-color-dropdown__check" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Live Preview Strip */}
-                    {resolvedDcPreview.selectedBrownShade && (
-                      <div className="admin-shade-live-preview">
-                        <span
-                          className="admin-shade-live-preview__swatch"
-                          style={{ backgroundColor: resolvedDcPreview.selectedBrownShade.hex }}
-                        />
-                        <div>
-                          <div className="admin-shade-live-preview__title">
-                            المعاينة العامة للسيدات: {resolvedDcPreview.selectedBrownShade.nameAr} ({resolvedDcPreview.selectedBrownShade.nameEn})
-                          </div>
-                          <div className="admin-shade-live-preview__sub">
-                            {resolvedDcPreview.selectedBrownShade.descAr} — {resolvedDcPreview.selectedBrownShade.descEn}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  /* Non-Wedding Event Types: Independent Event-Specific Dress Code Style Dropdown */
-                  <div className="admin-dress-shade-box">
-                    <label className="admin-label" style={{ marginBottom: '0.5rem', display: 'block' }}>
-                      خيار دليل الأناقة الخاص بـ {activeDcEventMeta.nameEn} (Event-Specific Dress Code Style)
-                    </label>
-                    <select
-                      className="admin-input admin-select"
-                      value={resolvedDcPreview.styleOption || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'styleOption', e.target.value)}
-                    >
-                      {(activeDcPreset.styleOptions || []).map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.nameEn} — {opt.nameAr}
-                        </option>
-                      ))}
-                    </select>
-
-                    {resolvedDcPreview.selectedStyleOption && (
-                      <div className="admin-shade-live-preview" style={{ marginTop: '0.75rem' }}>
-                        <div className="admin-palette-mini-row">
-                          {(resolvedDcPreview.selectedStyleOption.previewColors || []).map((hex, idx) => (
-                            <span
-                              key={idx}
-                              className="admin-color-swatch-dot"
-                              style={{ backgroundColor: hex, width: 24, height: 24 }}
-                              title={hex}
-                            />
-                          ))}
-                        </div>
-                        <div>
-                          <div className="admin-shade-live-preview__title">
-                            {resolvedDcPreview.selectedStyleOption.nameAr} ({resolvedDcPreview.selectedStyleOption.nameEn})
-                          </div>
-                          <div className="admin-shade-live-preview__sub">
-                            {resolvedDcPreview.selectedStyleOption.descAr} — {resolvedDcPreview.selectedStyleOption.descEn}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Event-Specific Editable Wording Overrides (Saved Strictly under byEventType[activeDcEventType]) */}
-                <div className="admin-form-grid-2" style={{ marginTop: '1rem' }}>
-                  <div className="admin-form-group">
-                    <label className="admin-label">وصف إطلالة الرجال (بالعربي — اختياري)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      placeholder={activeDcPreset.defaults.gentlemenDescAr}
-                      value={activeDcRawEntry.gentlemenDescAr || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'gentlemenDescAr', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">Gentlemen Description (English — optional)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      style={{ direction: 'ltr', textAlign: 'left' }}
-                      placeholder={activeDcPreset.defaults.gentlemenDescEn}
-                      value={activeDcRawEntry.gentlemenDescEn || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'gentlemenDescEn', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">وصف إطلالة السيدات (بالعربي — اختياري)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      placeholder={activeDcPreset.defaults.ladiesDescAr}
-                      value={activeDcRawEntry.ladiesDescAr || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'ladiesDescAr', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">Ladies Description (English — optional)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      style={{ direction: 'ltr', textAlign: 'left' }}
-                      placeholder={activeDcPreset.defaults.ladiesDescEn}
-                      value={activeDcRawEntry.ladiesDescEn || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'ladiesDescEn', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">ملاحظة الدريس كود (بالعربي — اختياري)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      placeholder={activeDcPreset.defaults.noteDescAr}
-                      value={activeDcRawEntry.noteDescAr || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'noteDescAr', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-form-group">
-                    <label className="admin-label">Dress Code Note (English — optional)</label>
-                    <input
-                      type="text"
-                      className="admin-input"
-                      style={{ direction: 'ltr', textAlign: 'left' }}
-                      placeholder={activeDcPreset.defaults.noteDescEn}
-                      value={activeDcRawEntry.noteDescEn || ''}
-                      onChange={(e) => handleEventDressCodeChange(activeDcEventType, 'noteDescEn', e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="admin-form-actions" style={{ marginTop: '1rem' }}>
-                  <button
-                    type="button"
-                    onClick={handleSaveConfig}
-                    disabled={savingConfig}
-                    className="admin-btn admin-btn--primary admin-btn--sm"
-                  >
-                    <Save size={16} />
-                    <span>{savingConfig ? 'جارٍ الحفظ...' : 'حفظ إعدادات الدريس كود في Firestore'}</span>
-                  </button>
-                </div>
-              </div>
+              {/* Event-Type-Aware Schema Configurator (Shared Fields, Event-Specific Fields, Agenda, Dress Code, Live Preview) */}
+              <EventSchemaConfigurator
+                configData={configData}
+                setConfigData={setConfigData}
+                savingConfig={savingConfig}
+                onSaveConfig={handleSaveConfig}
+                showToast={showToast}
+              />
 
               {/* Gifts / Wishlist */}
               <div className="admin-card">

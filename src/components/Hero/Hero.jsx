@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
-import { getEventTypeById } from '../../config/eventTypesConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import FloralCornerSVG from '../ui/FloralCornerSVG';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
@@ -18,32 +18,22 @@ const Hero = () => {
   const liveConfig = useWeddingConfig() || weddingConfig;
   const activeTheme = liveConfig?.theme || 'default';
   const themeObj = getThemeById(activeTheme);
-  const eventMeta = getEventTypeById(liveConfig?.eventType);
-  const isCoupleEvent = eventMeta.mode === 'couple';
+  const model = resolvePublicInvitationModel(liveConfig, lang);
 
-  if (liveConfig.sections?.hero?.enabled === false) return null;
+  if (!model.hero.enabled) return null;
 
-  const groomName = isAr
-    ? (liveConfig.honoree?.titleAr || liveConfig.groom?.name)
-    : (liveConfig.honoree?.titleEn || liveConfig.groom?.nameEn);
-  const brideName = isAr
-    ? (liveConfig.honoree?.subtitleAr ?? liveConfig.bride?.name)
-    : (liveConfig.honoree?.subtitleEn ?? liveConfig.bride?.nameEn);
-  const showSecondHeading = isCoupleEvent || Boolean(brideName);
-  const editorialIssueLabel = isAr
-    ? (liveConfig.editorialLabelAr || eventMeta.editorialLabelAr)
-    : (liveConfig.editorialLabelEn || eventMeta.editorialLabelEn);
-  const dateDisplay = isAr ? liveConfig.wedding?.dateDisplay : liveConfig.wedding?.dateDisplayEn;
-  const timeDisplay = isAr ? liveConfig.wedding?.time : liveConfig.wedding?.timeEn;
-  const venueName = isAr ? liveConfig.venue?.nameAr : liveConfig.venue?.nameEn;
-
-  const heroSectionCfg = liveConfig.sections?.hero || {};
-  const saveTheDateText = isAr
-    ? (heroSectionCfg.titleAr || t('hero.saveTheDate'))
-    : (heroSectionCfg.titleEn || t('hero.saveTheDate'));
-  const joinUsText = isAr
-    ? (heroSectionCfg.subtitleAr || t('hero.joinUs'))
-    : (heroSectionCfg.subtitleEn || t('hero.joinUs'));
+  const groomName = model.hero.primaryHeading;
+  const brideName = model.hero.secondaryHeading;
+  const isCoupleEvent = model.hero.showCoupleConnector;
+  const showSecondHeading = Boolean(isCoupleEvent && brideName);
+  const milestoneBadge = model.hero.milestoneBadge;
+  const editorialIssueLabel = model.hero.editorialLabel;
+  const dateDisplay = model.hero.dateDisplay;
+  const timeDisplay = model.hero.timeDisplay;
+  const venueName = model.hero.venueName;
+  const saveTheDateText = model.hero.eyebrow;
+  const joinUsText = model.hero.description;
+  const altDisplayName = model.displayName;
 
   const heroImgSrc = getAssetUrl(themeObj?.assets?.heroImage || '/couple-illustration.png');
   const heroFallbackSrc = themeObj?.assets?.heroFallbackSvg
@@ -131,15 +121,19 @@ const Hero = () => {
 
               {showSecondHeading && (
                 <>
-                  {isCoupleEvent && (
-                    <div className="hero__and">
-                      <span className="hero__and-line" aria-hidden="true" />
-                      <span className="hero__and-text font-serif">{t('hero.and')}</span>
-                      <span className="hero__and-line" aria-hidden="true" />
-                    </div>
-                  )}
+                  <div className="hero__and">
+                    <span className="hero__and-line" aria-hidden="true" />
+                    <span className="hero__and-text font-serif">{t('hero.and')}</span>
+                    <span className="hero__and-line" aria-hidden="true" />
+                  </div>
                   <h2 className="hero__bride-name font-script">{brideName}</h2>
                 </>
+              )}
+
+              {milestoneBadge && (
+                <p className="hero__milestone-badge" style={{ marginTop: '0.5rem', fontWeight: 600, opacity: 0.85 }}>
+                  {milestoneBadge}
+                </p>
               )}
 
               <OrnamentDivider />
@@ -225,15 +219,29 @@ const Hero = () => {
               {groomName}
             </motion.h1>
 
-            <motion.div className="hero__and" variants={fadeUp}>
-              <span className="hero__and-line" aria-hidden="true" />
-              <span className="hero__and-text font-serif">{t('hero.and')}</span>
-              <span className="hero__and-line" aria-hidden="true" />
-            </motion.div>
+            {showSecondHeading && (
+              <>
+                <motion.div className="hero__and" variants={fadeUp}>
+                  <span className="hero__and-line" aria-hidden="true" />
+                  <span className="hero__and-text font-serif">{t('hero.and')}</span>
+                  <span className="hero__and-line" aria-hidden="true" />
+                </motion.div>
 
-            <motion.h2 className="hero__bride-name font-script" variants={fadeUp}>
-              {brideName}
-            </motion.h2>
+                <motion.h2 className="hero__bride-name font-script" variants={fadeUp}>
+                  {brideName}
+                </motion.h2>
+              </>
+            )}
+
+            {milestoneBadge && (
+              <motion.p
+                className="hero__milestone-badge font-serif"
+                variants={fadeUp}
+                style={{ marginTop: '0.45rem', fontSize: '1.05rem', letterSpacing: '0.06em', opacity: 0.88 }}
+              >
+                {milestoneBadge}
+              </motion.p>
+            )}
 
             <OrnamentDivider symbol="❧" />
 
@@ -298,22 +306,36 @@ const Hero = () => {
             {groomName}
           </motion.h1>
 
-          <motion.div className="hero__and" variants={fadeUp}>
-            <span className="hero__and-line" aria-hidden="true" />
-            <span className="hero__and-text font-serif">{t('hero.and')}</span>
-            <span className="hero__and-line" aria-hidden="true" />
-          </motion.div>
+          {showSecondHeading && (
+            <>
+              <motion.div className="hero__and" variants={fadeUp}>
+                <span className="hero__and-line" aria-hidden="true" />
+                <span className="hero__and-text font-serif">{t('hero.and')}</span>
+                <span className="hero__and-line" aria-hidden="true" />
+              </motion.div>
 
-          <motion.h2 className="hero__bride-name font-script" variants={fadeUp}>
-            {brideName}
-          </motion.h2>
+              <motion.h2 className="hero__bride-name font-script" variants={fadeUp}>
+                {brideName}
+              </motion.h2>
+            </>
+          )}
+
+          {milestoneBadge && (
+            <motion.p
+              className="hero__milestone-badge font-serif"
+              variants={fadeUp}
+              style={{ marginTop: '0.4rem', fontSize: '1.05rem', letterSpacing: '0.06em', opacity: 0.88 }}
+            >
+              {milestoneBadge}
+            </motion.p>
+          )}
 
           <OrnamentDivider symbol="❧" />
 
           <motion.div className="hero__illustration-wrap" variants={fadeUp}>
             <img
               src={getAssetUrl('/couple-illustration.png')}
-              alt={`${groomName} & ${brideName}`}
+              alt={altDisplayName}
               className="hero__illustration"
               loading="eager"
             />

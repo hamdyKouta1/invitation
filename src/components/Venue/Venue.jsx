@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { MapPin, Navigation } from 'lucide-react';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import FloralCornerSVG from '../ui/FloralCornerSVG';
 import useAnalytics, { EVENTS } from '../../hooks/useAnalytics';
-import { sanitizeUrl } from '../../utils/security';
 import './Venue.css';
 
 const Venue = () => {
@@ -17,30 +17,28 @@ const Venue = () => {
   const isAr = i18n.language === 'ar';
   const liveConfig = useWeddingConfig() || weddingConfig;
   const activeTheme = liveConfig?.theme || 'default';
-  const venue = liveConfig.venue || {};
+  const model = resolvePublicInvitationModel(liveConfig, i18n.language);
 
-  if (liveConfig.sections?.venue?.enabled === false) return null;
+  if (!model.venue.enabled) return null;
 
-  const secCfg = liveConfig.sections?.venue || {};
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || t('venue.title'))
-    : (secCfg.titleEn || t('venue.title'));
-  const sectionSubtitle = isAr ? secCfg.subtitleAr : secCfg.subtitleEn;
-
-  const safeMapsUrl = sanitizeUrl(venue.mapsUrl, 'https://maps.google.com');
+  const {
+    title: sectionTitle,
+    subtitle: sectionSubtitle,
+    name: venueName,
+    description: venueDescription,
+    address: venueAddress,
+    city: venueCity,
+    mapsUrl,
+    mapsEmbedUrl,
+    showMap,
+    showDirectionsCta,
+  } = model.venue;
 
   const handleMapsClick = () => {
+    if (!mapsUrl) return;
     track(EVENTS.VENUE_CLICKED);
-    if (safeMapsUrl) {
-      window.open(safeMapsUrl, '_blank', 'noopener,noreferrer');
-    }
+    window.open(mapsUrl, '_blank', 'noopener,noreferrer');
   };
-
-  const defaultEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
-    (venue.nameEn || '') + ' ' + (venue.cityEn || '')
-  )}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
-
-  const embedUrl = sanitizeUrl(venue.mapsEmbedUrl, defaultEmbedUrl);
 
   return (
     <SectionWrapper id="venue">
@@ -64,60 +62,60 @@ const Venue = () => {
             <MapPin size={26} strokeWidth={1.5} />
           </div>
 
-          {/* Venue name */}
-          <h3 className="venue-card__name font-script">
-            {isAr ? venue.nameAr : venue.nameEn}
-          </h3>
+          {/* Venue name (falls back gracefully to "Venue details will be shared soon") */}
+          <h3 className="venue-card__name font-script">{venueName}</h3>
 
           {/* Description */}
-          {(venue.descriptionAr || venue.descriptionEn) && (
-            <p className="venue-card__description font-serif">
-              {isAr ? venue.descriptionAr : venue.descriptionEn}
-            </p>
+          {venueDescription && (
+            <p className="venue-card__description font-serif">{venueDescription}</p>
           )}
 
-          <OrnamentDivider symbol="✦" className="venue-card__divider" />
+          {(venueAddress || venueCity) && (
+            <>
+              <OrnamentDivider symbol="✦" className="venue-card__divider" />
+              <address className="venue-card__address">
+                {venueAddress && <p className="venue-card__street">{venueAddress}</p>}
+                {venueCity && <p className="venue-card__city">{venueCity}</p>}
+              </address>
+            </>
+          )}
 
-          {/* Address */}
-          <address className="venue-card__address">
-            <p className="venue-card__street">
-              {isAr ? venue.addressAr : venue.addressEn}
-            </p>
-            <p className="venue-card__city">
-              {isAr ? venue.cityAr : venue.cityEn}
-            </p>
-          </address>
+          {/* Interactive Map Frame Preview — only rendered when valid location/embed exists */}
+          {showMap && (
+            <div className="venue-card__map-wrap">
+              <iframe
+                title={venueName}
+                src={mapsEmbedUrl}
+                className="venue-card__map-iframe"
+                loading="lazy"
+                allowFullScreen=""
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+              {showDirectionsCta && (
+                <button
+                  className="venue-card__map-overlay"
+                  onClick={handleMapsClick}
+                  aria-label={t('venue.getDirections')}
+                  title={isAr ? 'فتح في خرائط جوجل' : 'Open in Google Maps'}
+                >
+                  <span>{isAr ? 'فتح الخريطة بالتفصيل ↗' : 'Open Full Map ↗'}</span>
+                </button>
+              )}
+            </div>
+          )}
 
-          {/* ── Interactive Map Frame Preview ── */}
-          <div className="venue-card__map-wrap">
-            <iframe
-              title={isAr ? venue.nameAr : venue.nameEn}
-              src={embedUrl}
-              className="venue-card__map-iframe"
-              loading="lazy"
-              allowFullScreen=""
-              referrerPolicy="no-referrer-when-downgrade"
-            />
+          {/* Directions CTA Button — never rendered with empty/invalid URL */}
+          {showDirectionsCta && (
             <button
-              className="venue-card__map-overlay"
+              className="venue-card__cta"
               onClick={handleMapsClick}
+              id="btn-venue-maps"
               aria-label={t('venue.getDirections')}
-              title={isAr ? 'فتح في خرائط جوجل' : 'Open in Google Maps'}
             >
-              <span>{isAr ? 'فتح الخريطة بالتفصيل ↗' : 'Open Full Map ↗'}</span>
+              <Navigation size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span>{t('venue.viewLocation')}</span>
             </button>
-          </div>
-
-          {/* CTA Button */}
-          <button
-            className="venue-card__cta"
-            onClick={handleMapsClick}
-            id="btn-venue-maps"
-            aria-label={t('venue.getDirections')}
-          >
-            <Navigation size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span>{t('venue.viewLocation')}</span>
-          </button>
+          )}
         </div>
       </div>
     </SectionWrapper>

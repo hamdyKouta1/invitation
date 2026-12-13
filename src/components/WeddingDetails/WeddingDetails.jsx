@@ -4,8 +4,7 @@ import { motion } from 'framer-motion';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
-import { getEventTypeById } from '../../config/eventTypesConfig';
-import { resolveAgendaWithStartTime } from '../../utils/agendaUtils';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
@@ -94,35 +93,32 @@ const DetailThemeIcon = ({ type, activeTheme }) => {
 const WeddingDetails = () => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const isAr = lang === 'ar';
   const liveConfig = useWeddingConfig() || weddingConfig;
   const activeTheme = liveConfig?.theme || 'default';
   const themeObj = getThemeById(activeTheme);
+  const model = resolvePublicInvitationModel(liveConfig, lang);
 
-  if (liveConfig.sections?.details?.enabled === false) return null;
+  if (!model.details.enabled) return null;
 
-  const day  = isAr ? liveConfig.wedding?.dayAr  : liveConfig.wedding?.dayEn;
-  const date = isAr ? liveConfig.wedding?.dateDisplay : liveConfig.wedding?.dateDisplayEn;
-  const time = isAr ? liveConfig.wedding?.time  : liveConfig.wedding?.timeEn;
-
-  const secCfg = liveConfig.sections?.details || {};
-  const eventMeta = getEventTypeById(liveConfig.eventType);
-  const defaultTitle =
-    liveConfig.eventType && liveConfig.eventType !== 'wedding'
-      ? (isAr ? eventMeta.detailsSectionTitleAr : eventMeta.detailsSectionTitleEn)
-      : t('details.title');
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || defaultTitle)
-    : (secCfg.titleEn || defaultTitle);
-  const sectionSubtitle = isAr ? secCfg.subtitleAr : secCfg.subtitleEn;
-  const isGoldenTheme = activeTheme === 'golden-theme';
-  const agendaList = resolveAgendaWithStartTime(liveConfig.agenda, liveConfig.wedding, {
-    fallbackToDefaults: isGoldenTheme,
-  });
+  const {
+    title: sectionTitle,
+    subtitle: sectionSubtitle,
+    day,
+    dateDisplay: date,
+    endDateDisplay,
+    startTimeDisplay,
+    endTimeDisplay,
+    agendaEnabled,
+    agendaEyebrow,
+    agendaTitle,
+    agendaItems: agendaList,
+  } = model.details;
+  const time = endTimeDisplay ? `${startTimeDisplay} – ${endTimeDisplay}` : startTimeDisplay;
+  const fullDateDisplay = endDateDisplay ? `${date} – ${endDateDisplay}` : date;
 
   const fadeUp = {
     hidden: { opacity: 0, y: 25 },
-    show:   { opacity: 1, y: 0 },
+    show: { opacity: 1, y: 0 },
   };
 
   return (
@@ -150,8 +146,8 @@ const WeddingDetails = () => {
         >
           <DetailThemeIcon type="date" activeTheme={activeTheme} />
           <span className="wedding-details__label">{t('details.date')}</span>
-          <span className="wedding-details__day font-script">{day}</span>
-          <span className="wedding-details__date font-serif">{date}</span>
+          {day && <span className="wedding-details__day font-script">{day}</span>}
+          <span className="wedding-details__date font-serif">{fullDateDisplay}</span>
         </motion.div>
 
         {/* Decorative divider */}
@@ -177,8 +173,8 @@ const WeddingDetails = () => {
         </motion.div>
       </motion.div>
 
-      {/* Golden Theme "OUR SPECIAL DAY" Framed Agenda & Timeline Card */}
-      {agendaList.length > 0 && (
+      {/* Event-Specific Framed Agenda & Timeline Card */}
+      {agendaEnabled && agendaList.length > 0 && (
         <motion.div
           className="golden-agenda-card"
           initial={{ opacity: 0, y: 24 }}
@@ -187,21 +183,15 @@ const WeddingDetails = () => {
           transition={{ duration: 0.7 }}
         >
           <div className="golden-agenda__header">
-            <span className="golden-agenda__eyebrow">
-              {isAr ? 'برنامج يومنا المميز' : 'OUR SPECIAL DAY'}
-            </span>
-            <h3 className="golden-agenda__title font-serif">
-              {isAr ? 'فقرات وأجندة الاحتفال' : 'The Order of Events'}
-            </h3>
+            <span className="golden-agenda__eyebrow">{agendaEyebrow}</span>
+            <h3 className="golden-agenda__title font-serif">{agendaTitle}</h3>
           </div>
 
           <div className="golden-agenda__timeline">
             {agendaList.map((slot, idx) => (
               <div key={slot.id || idx} className="golden-agenda__item">
                 <div className="golden-agenda__time-col">
-                  <span className="golden-agenda__time font-serif">
-                    {isAr ? (slot.timeAr || slot.time) : (slot.timeEn || slot.time)}
-                  </span>
+                  <span className="golden-agenda__time font-serif">{slot.timeDisplay}</span>
                 </div>
 
                 <div className="golden-agenda__marker-col" aria-hidden="true">
@@ -217,13 +207,9 @@ const WeddingDetails = () => {
                 </div>
 
                 <div className="golden-agenda__content-col">
-                  <h4 className="golden-agenda__event-title font-serif">
-                    {isAr ? (slot.titleAr || slot.title) : (slot.titleEn || slot.title)}
-                  </h4>
-                  {(slot.descriptionAr || slot.descriptionEn) && (
-                    <p className="golden-agenda__event-desc">
-                      {isAr ? slot.descriptionAr : slot.descriptionEn}
-                    </p>
+                  <h4 className="golden-agenda__event-title font-serif">{slot.title}</h4>
+                  {slot.description && (
+                    <p className="golden-agenda__event-desc">{slot.description}</p>
                   )}
                 </div>
               </div>

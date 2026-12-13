@@ -11,6 +11,7 @@ import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import useAnalytics, { EVENTS } from '../../hooks/useAnalytics';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import './RSVP.css';
 
 const buildSchema = (t, maxGuests) =>
@@ -28,14 +29,14 @@ const RSVP = ({ onWishesUpdated }) => {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === 'ar';
   const liveConfig = useWeddingConfig() || weddingConfig;
-  const groomName = isAr ? liveConfig.groom?.name : liveConfig.groom?.nameEn;
-  const brideName = isAr ? liveConfig.bride?.name : liveConfig.bride?.nameEn;
+  const model = resolvePublicInvitationModel(liveConfig, i18n.language);
   const { track } = useAnalytics();
   const [status, setStatus] = useState(
     checkAlreadySubmitted() ? 'already_submitted' : 'idle'
   );
   const [submittedAttendance, setSubmittedAttendance] = useState(null);
-  const maxGuests = liveConfig.rsvp?.maxGuests || 10;
+  const [customAnswers, setCustomAnswers] = useState({});
+  const maxGuests = model.rsvp.maxGuests;
 
   const schema = buildSchema(t, maxGuests);
 
@@ -54,15 +55,23 @@ const RSVP = ({ onWishesUpdated }) => {
   const onSubmit = async (data) => {
     track(EVENTS.RSVP_STARTED);
     try {
+      const cleanedCustomAnswers = {};
+      for (const [k, v] of Object.entries(customAnswers)) {
+        if (typeof v === 'string' && v.trim().length > 0) {
+          cleanedCustomAnswers[k] = v.trim();
+        }
+      }
       await submitRSVP({
         ...data,
+        guestsCount: model.rsvp.allowCompanions ? data.guestsCount : 0,
+        customAnswers: cleanedCustomAnswers,
         language: i18n.language,
-        invitationId: liveConfig.rsvp?.invitationId,
+        invitationId: model.rsvp.invitationId,
       });
       setSubmittedAttendance(data.attendance);
       setStatus('success');
       track(EVENTS.RSVP_SUBMITTED, { attendance: data.attendance });
-      
+
       // Notify parent to refresh wishes list if available
       if (onWishesUpdated) {
         onWishesUpdated();
@@ -76,18 +85,12 @@ const RSVP = ({ onWishesUpdated }) => {
     }
   };
 
-  const isRsvpEnabled =
-    liveConfig.rsvp?.enabled !== false && liveConfig.sections?.rsvp?.enabled !== false;
+  if (!model.rsvp.enabled) return null;
 
-  if (!isRsvpEnabled) return null;
-
-  const secCfg = liveConfig.sections?.rsvp || {};
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || t('rsvp.title'))
-    : (secCfg.titleEn || t('rsvp.title'));
-  const sectionSubtitle = isAr
-    ? (secCfg.subtitleAr || t('rsvp.subtitle'))
-    : (secCfg.subtitleEn || t('rsvp.subtitle'));
+  const sectionTitle = model.rsvp.title;
+  const sectionSubtitle = model.rsvp.subtitle;
+  const rsvpDeadline = model.rsvp.deadline;
+  const extraFields = model.rsvp.extraFields || [];
 
   return (
     <SectionWrapper id="rsvp" alt>
@@ -95,6 +98,22 @@ const RSVP = ({ onWishesUpdated }) => {
         <ThemeHeaderCrest sectionIndex="09" />
         <h2 className="section__title font-serif">{sectionTitle}</h2>
         <p className="section__subtitle">{sectionSubtitle}</p>
+        {rsvpDeadline && (
+          <p
+            className="rsvp-deadline-badge"
+            style={{
+              display: 'inline-block',
+              marginTop: '0.4rem',
+              padding: '0.25rem 0.85rem',
+              borderRadius: '999px',
+              background: 'rgba(201, 169, 110, 0.14)',
+              border: '1px solid rgba(201, 169, 110, 0.4)',
+              fontSize: '0.84rem',
+            }}
+          >
+            {isAr ? `يرجى الرد قبل: ${rsvpDeadline}` : `Kindly reply by ${rsvpDeadline}`}
+          </p>
+        )}
         <OrnamentDivider symbol="✦" />
       </div>
 
@@ -180,24 +199,46 @@ const RSVP = ({ onWishesUpdated }) => {
                 {errors.phone && <span className="form-error" role="alert">{errors.phone.message}</span>}
               </div>
 
-              {/* Guests count */}
-              <div className="form-group">
-                <label className="form-label" htmlFor="rsvp-guests">
-                  {t('rsvp.guestsCount')}
-                </label>
-                <select
-                  id="rsvp-guests"
-                  className="form-input form-select"
-                  {...register('guestsCount')}
-                >
-                  {[...Array(maxGuests + 1)].map((_, i) => (
-                    <option key={i} value={i}>{i}</option>
-                  ))}
-                </select>
-                {errors.guestsCount && (
-                  <span className="form-error" role="alert">{errors.guestsCount.message}</span>
-                )}
-              </div>
+              {/* Guests count (only when event allows companions) */}
+              {model.rsvp.allowCompanions && (
+                <div className="form-group">
+                  <label className="form-label" htmlFor="rsvp-guests">
+                    {t('rsvp.guestsCount')}
+                  </label>
+                  <select
+                    id="rsvp-guests"
+                    className="form-input form-select"
+                    {...register('guestsCount')}
+                  >
+                    {[...Array(maxGuests + 1)].map((_, i) => (
+                      <option key={i} value={i}>{i}</option>
+                    ))}
+                  </select>
+                  {errors.guestsCount && (
+                    <span className="form-error" role="alert">{errors.guestsCount.message}</span>
+                  )}
+                </div>
+              )}
+
+              {/* Event-Specific Extra RSVP Fields (saved cleanly in customAnswers) */}
+              {extraFields.map((field) => (
+                <div className="form-group" key={field.id}>
+                  <label className="form-label" htmlFor={`rsvp-extra-${field.id}`}>
+                    {isAr ? field.labelAr : field.labelEn}
+                  </label>
+                  <input
+                    id={`rsvp-extra-${field.id}`}
+                    className="form-input"
+                    type="text"
+                    maxLength={120}
+                    placeholder={isAr ? field.placeholderAr : field.placeholderEn}
+                    value={customAnswers[field.id] || ''}
+                    onChange={(e) =>
+                      setCustomAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                    }
+                  />
+                </div>
+              ))}
 
               {/* Attendance */}
               <div className="form-group">
@@ -233,13 +274,13 @@ const RSVP = ({ onWishesUpdated }) => {
               {/* Message / Wishes */}
               <div className="form-group">
                 <label className="form-label" htmlFor="rsvp-message">
-                  {t('rsvp.message')}
+                  {model.rsvp.messageLabel}
                 </label>
                 <textarea
                   id="rsvp-message"
                   className="form-input form-textarea"
                   rows={3}
-                  placeholder={t('rsvp.messagePlaceholder', { groom: groomName, bride: brideName })}
+                  placeholder={model.rsvp.messagePlaceholder}
                   {...register('message')}
                 />
               </div>
@@ -258,7 +299,7 @@ const RSVP = ({ onWishesUpdated }) => {
                 disabled={isSubmitting}
                 id="btn-rsvp-submit"
               >
-                {isSubmitting ? t('rsvp.submitting') : t('rsvp.submit')}
+                {isSubmitting ? t('rsvp.submitting') : model.rsvp.submitLabel}
               </button>
             </motion.form>
           )}

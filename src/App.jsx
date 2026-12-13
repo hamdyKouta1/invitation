@@ -30,6 +30,7 @@ import { ThemeAmbientEffects, ThemePreviewBanner } from './components/ui/ThemeVi
 import { applyThemeToDOM } from './config/themesConfig';
 import { getWeddingConfigFromDB, saveWeddingConfigToDB } from './services';
 import { syncConfigWithFirestore, normalizeSectionOrder, isSectionEnabled } from './utils/configManager';
+import { resolvePublicInvitationModel } from './utils/fallbackResolver';
 import { WeddingConfigProvider, useWeddingConfig } from './context/WeddingConfigContext';
 
 // Lazy-load CustomerDashboard and OwnerAdmin so public guests download a minimal initial bundle (Phase 9A)
@@ -40,12 +41,10 @@ import './App.css';
 
 /* ─── Footer ──────────────────────────────────────────────── */
 const Footer = () => {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const weddingConfig = useWeddingConfig();
   const isAr = i18n.language === 'ar';
-
-  const groomName = isAr ? weddingConfig.groom?.name : weddingConfig.groom?.nameEn;
-  const brideName = isAr ? weddingConfig.bride?.name : weddingConfig.bride?.nameEn;
+  const model = resolvePublicInvitationModel(weddingConfig, i18n.language);
   const year = new Date().getFullYear();
 
   const handleScrollToTop = () => {
@@ -56,8 +55,8 @@ const Footer = () => {
     <footer className="footer">
       <OrnamentDivider symbol="❧" />
       <div className="footer__content">
-        <p className="footer__with-love font-serif">{t('footer.withLove')}</p>
-        <p className="footer__names font-script">{groomName} &amp; {brideName}</p>
+        <p className="footer__with-love font-serif">{model.footer.withLove}</p>
+        <p className="footer__names font-script">{model.footer.displayName}</p>
         <p className="footer__year">{year}</p>
 
         <button
@@ -101,14 +100,13 @@ function AppContent() {
     applyThemeToDOM(activeTheme);
   }, [activeTheme]);
 
-  // Dynamic SEO title
+  // Dynamic SEO title (resolved per event type via fallbackResolver)
   useEffect(() => {
-    const isAr = i18n.language === 'ar';
-    const title = isAr ? weddingConfig.meta?.titleAr : weddingConfig.meta?.titleEn;
-    if (title) {
-      document.title = title;
+    const model = resolvePublicInvitationModel(weddingConfig, i18n.language);
+    if (model.meta?.title) {
+      document.title = model.meta.title;
     }
-  }, [weddingConfig.meta, i18n.language]);
+  }, [weddingConfig, i18n.language]);
 
   // Check URL hash / query param for Customer Dashboard or Owner Admin on mount and hash changes (Phase 5)
   useEffect(() => {

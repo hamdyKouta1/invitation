@@ -4,7 +4,8 @@ import { Menu, X, Heart } from 'lucide-react';
 import LanguageSwitcher from '../LanguageSwitcher/LanguageSwitcher';
 import { useScrollDirection } from '../../hooks/useScrollDirection';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
-import { normalizeSectionOrder, isSectionEnabled } from '../../utils/configManager';
+import { normalizeSectionOrder } from '../../utils/configManager';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import './Navigation.css';
 
 const BUILTIN_NAV_MAP = {
@@ -35,6 +36,18 @@ const Navigation = () => {
       .map((cs) => [cs.id, cs])
   );
 
+  const model = resolvePublicInvitationModel(weddingConfig, i18n.language);
+  const sectionEnabledMap = {
+    details: model.details.enabled,
+    families: model.hosts.enabled,
+    venue: model.venue.enabled,
+    gallery: model.gallery.enabled,
+    dressCode: model.dressCode.enabled,
+    wishlist: model.wishlist.enabled,
+    wishes: model.wishes.enabled,
+    rsvp: model.rsvp.enabled,
+  };
+
   const navItems = [];
   for (const id of orderedIds) {
     if (customSectionsMap.has(id)) {
@@ -53,13 +66,17 @@ const Navigation = () => {
     }
 
     const builtin = BUILTIN_NAV_MAP[id];
-    if (builtin && isSectionEnabled(weddingConfig, id)) {
+    if (builtin && sectionEnabledMap[id] !== false) {
       const secOverride = weddingConfig.sections?.[id];
       const customLabel = isAr ? secOverride?.titleAr : secOverride?.titleEn;
+      const defaultEventLabel =
+        id === 'families' && model.eventType !== 'wedding'
+          ? model.hosts.title
+          : t(`nav.${builtin.key}`);
       navItems.push({
         key: builtin.key,
         section: builtin.section,
-        label: customLabel || t(`nav.${builtin.key}`),
+        label: customLabel || defaultEventLabel,
       });
     }
   }

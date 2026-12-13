@@ -8,12 +8,13 @@ import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import useAnalytics, { EVENTS } from '../../hooks/useAnalytics';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import { sanitizeUrl, isSafeImageUrl } from '../../utils/security';
 import './Wishlist.css';
 
 const STATUS_CONFIG = {
   available: { key: 'wishlist.available', className: 'badge--available' },
-  reserved:  { key: 'wishlist.reserved',  className: 'badge--reserved' },
+  reserved: { key: 'wishlist.reserved', className: 'badge--reserved' },
   purchased: { key: 'wishlist.purchased', className: 'badge--purchased' },
 };
 
@@ -118,10 +119,9 @@ const Wishlist = () => {
   const [reserveSuccess, setReserveSuccess] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
 
+  const model = resolvePublicInvitationModel(weddingConfig, i18n.language);
   const wishlistConfig = weddingConfig.wishlist || {};
-  const secCfg = weddingConfig.sections?.wishlist || {};
-  const isWishlistEnabled =
-    wishlistConfig.enabled === true || secCfg.enabled === true;
+  const isWishlistEnabled = model.wishlist.enabled;
 
   useEffect(() => {
     if (!isWishlistEnabled) {
@@ -199,16 +199,11 @@ const Wishlist = () => {
 
   if (!isWishlistEnabled) return null;
 
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || wishlistConfig.titleAr || t('wishlist.title'))
-    : (secCfg.titleEn || wishlistConfig.titleEn || t('wishlist.title'));
+  const sectionTitle = model.wishlist.title;
+  const sectionSubtitle = model.wishlist.subtitle;
 
-  const sectionSubtitle = isAr
-    ? (secCfg.subtitleAr || wishlistConfig.subtitleAr || t('wishlist.subtitle'))
-    : (secCfg.subtitleEn || wishlistConfig.subtitleEn || t('wishlist.subtitle'));
-
-  const safeRegistryUrl = sanitizeUrl(wishlistConfig.registryUrl, '');
-  const hasDigitalCash = Boolean(wishlistConfig.instapay || wishlistConfig.bankAccount || safeRegistryUrl);
+  const safeRegistryUrl = model.wishlist.registryUrl || '';
+  const hasDigitalCash = Boolean(model.wishlist.instapay || model.wishlist.bankAccount || safeRegistryUrl);
 
   return (
     <SectionWrapper id="wishlist" alt>

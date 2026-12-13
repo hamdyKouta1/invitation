@@ -6,18 +6,20 @@ import useAnalytics, { EVENTS } from '../../hooks/useAnalytics';
 import { getAssetUrl } from '../../utils/assetUtils';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import { ThemeSealIcon, ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import FloralCornerSVG from '../ui/FloralCornerSVG';
 import './Envelope.css';
 
 const Envelope = ({ onOpen, onTriggerMusic }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { track } = useAnalytics();
   const prefersReducedMotion = usePrefersReducedMotion();
   const [stage, setStage] = useState('closed');
   const config = useWeddingConfig();
   const activeTheme = config?.theme || 'default';
   const themeObj = getThemeById(activeTheme);
+  const model = resolvePublicInvitationModel(config, i18n.language);
 
   const envelopeCardSrc = getAssetUrl(
     themeObj?.assets?.envelopeCardImage || '/og-image.jpg'
@@ -144,7 +146,7 @@ const Envelope = ({ onOpen, onTriggerMusic }) => {
         animate={{ opacity: stage === 'closed' ? 1 : 0, y: 0 }}
         transition={{ duration: 0.5 }}
       >
-        {t('hero.saveTheDate')}
+        {model.hero.eyebrow}
       </motion.p>
 
       <div className="envelope-scene">

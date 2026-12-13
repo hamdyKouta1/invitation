@@ -5,17 +5,16 @@ import { MessageCircleHeart, Quote } from 'lucide-react';
 import { getWishes } from '../../services/index.js';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import './WishesWall.css';
 
 const WishesWall = forwardRef((props, ref) => {
-  const { t, i18n } = useTranslation();
-  const isAr = i18n.language === 'ar';
+  const { i18n } = useTranslation();
   const liveConfig = useWeddingConfig() || weddingConfig;
-  const groomName = isAr ? liveConfig.groom?.name : liveConfig.groom?.nameEn;
-  const brideName = isAr ? liveConfig.bride?.name : liveConfig.bride?.nameEn;
+  const model = resolvePublicInvitationModel(liveConfig, i18n.language);
   const [wishes, setWishes] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -39,15 +38,10 @@ const WishesWall = forwardRef((props, ref) => {
     refresh: fetchWishesList,
   }));
 
-  if (liveConfig.sections?.wishes?.enabled === false) return null;
+  if (!model.wishes.enabled) return null;
 
-  const secCfg = liveConfig.sections?.wishes || {};
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || t('wishes.title'))
-    : (secCfg.titleEn || t('wishes.title'));
-  const sectionSubtitle = isAr
-    ? (secCfg.subtitleAr || t('wishes.subtitle', { groom: groomName, bride: brideName }))
-    : (secCfg.subtitleEn || t('wishes.subtitle', { groom: groomName, bride: brideName }));
+  const sectionTitle = model.wishes.title;
+  const sectionSubtitle = model.wishes.subtitle;
 
   return (
     <SectionWrapper id="wishes">
@@ -65,7 +59,7 @@ const WishesWall = forwardRef((props, ref) => {
       ) : wishes.length === 0 ? (
         <div className="wishes-empty">
           <MessageCircleHeart size={36} strokeWidth={1.5} className="wishes-empty__icon" />
-          <p className="wishes-empty__text font-serif">{t('wishes.empty')}</p>
+          <p className="wishes-empty__text font-serif">{model.wishes.emptyText}</p>
         </div>
       ) : (
         <div className="wishes-grid">

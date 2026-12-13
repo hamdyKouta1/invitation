@@ -9,6 +9,7 @@ import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
 import useAnalytics, { EVENTS } from '../../hooks/useAnalytics';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
+import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
 import './ShareInvitation.css';
 
 const ShareInvitation = () => {
@@ -16,18 +17,13 @@ const ShareInvitation = () => {
   const { track } = useAnalytics();
   const [copied, setCopied] = useState(false);
   const lang = i18n.language;
-  const isAr = lang === 'ar';
   const liveConfig = useWeddingConfig() || weddingConfig;
+  const model = resolvePublicInvitationModel(liveConfig, lang);
 
-  if (liveConfig.sections?.share?.enabled === false) return null;
+  if (!model.share.enabled) return null;
 
-  const secCfg = liveConfig.sections?.share || {};
-  const sectionTitle = isAr
-    ? (secCfg.titleAr || t('share.title'))
-    : (secCfg.titleEn || t('share.title'));
-  const sectionSubtitle = isAr
-    ? (secCfg.subtitleAr || t('share.subtitle'))
-    : (secCfg.subtitleEn || t('share.subtitle'));
+  const sectionTitle = model.share.title;
+  const sectionSubtitle = model.share.subtitle;
 
   const handleWhatsApp = () => {
     track(EVENTS.SHARE_CLICKED, { method: 'whatsapp' });

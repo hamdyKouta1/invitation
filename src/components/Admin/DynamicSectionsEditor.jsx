@@ -74,12 +74,20 @@ const DynamicSectionsEditor = ({ configData, setConfigData, showToast }) => {
         };
         if (sectionId === 'gallery') {
           next.gallery = { ...(next.gallery || {}), enabled: checked };
+          next.shared = {
+            ...(next.shared || {}),
+            gallery: { ...(next.shared?.gallery || {}), enabled: checked },
+          };
         } else if (sectionId === 'dressCode') {
           next.dressCode = { ...(next.dressCode || {}), enabled: checked };
         } else if (sectionId === 'wishlist') {
           next.wishlist = { ...(next.wishlist || {}), enabled: checked };
         } else if (sectionId === 'rsvp') {
           next.rsvp = { ...(next.rsvp || {}), enabled: checked };
+          next.shared = {
+            ...(next.shared || {}),
+            rsvp: { ...(next.shared?.rsvp || {}), enabled: checked },
+          };
         }
       } else {
         next.customSections = (Array.isArray(next.customSections) ? next.customSections : []).map(

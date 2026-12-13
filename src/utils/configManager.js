@@ -14,10 +14,16 @@ import {
   getEventTypeById,
 } from '../config/eventTypesConfig.js';
 import {
+  CONFIG_SCHEMA_VERSION,
+  getEventSchema,
+  createDefaultEventData,
+} from '../config/eventSchemas.js';
+import {
   normalizeWeddingTiming,
   resolveEventStartTime,
   resolveAgendaWithStartTime,
 } from './agendaUtils.js';
+import { migrateLegacyConfigToV2 } from './fallbackResolver.js';
 import { getScopedStorageKey } from './security.js';
 
 export {
@@ -166,13 +172,110 @@ const mergeWeddingTiming = (baseWedding = {}, overrideWedding = null) => {
 };
 
 /**
+ * Deep-merges per-event `eventData` buckets without ever leaking Wedding fields into other event types.
+ */
+const mergeEventDataMap = (baseEventData = {}, overrideEventData = {}, activeEventType = DEFAULT_EVENT_TYPE_ID) => {
+  const merged = {};
+  const allKeys = new Set([
+    ...Object.keys(baseEventData || {}),
+    ...Object.keys(overrideEventData || {}),
+    'wedding',
+    activeEventType,
+  ]);
+
+  for (const et of allKeys) {
+    const schemaDefaults = createDefaultEventData(et);
+    const baseEntry = baseEventData?.[et] && typeof baseEventData[et] === 'object' ? baseEventData[et] : {};
+    const ovrEntry = overrideEventData?.[et] && typeof overrideEventData[et] === 'object' ? overrideEventData[et] : {};
+
+    if (et === 'wedding') {
+      merged.wedding = {
+        ...schemaDefaults,
+        ...baseEntry,
+        ...ovrEntry,
+        groom: {
+          ...schemaDefaults.groom,
+          ...(baseEntry.groom || {}),
+          ...(ovrEntry.groom || {}),
+        },
+        bride: {
+          ...schemaDefaults.bride,
+          ...(baseEntry.bride || {}),
+          ...(ovrEntry.bride || {}),
+        },
+      };
+    } else {
+      merged[et] = {
+        ...schemaDefaults,
+        ...baseEntry,
+        ...ovrEntry,
+      };
+    }
+  }
+
+  return merged;
+};
+
+/**
+ * Deep-merges per-event `agendaByEventType` buckets and resolves timings dynamically
+ * against the active event's `shared.startTime`.
+ */
+const mergeAgendaByEventType = (
+  baseMap = {},
+  overrideMap = {},
+  activeEventType = DEFAULT_EVENT_TYPE_ID,
+  timingObj = {},
+  legacyOverrideAgenda = null
+) => {
+  const merged = {};
+  const allKeys = new Set([
+    ...Object.keys(baseMap || {}),
+    ...Object.keys(overrideMap || {}),
+    activeEventType,
+  ]);
+
+  for (const et of allKeys) {
+    const schema = getEventSchema(et);
+    const baseEntry = baseMap?.[et] && typeof baseMap[et] === 'object' ? baseMap[et] : null;
+    const ovrEntry = overrideMap?.[et] && typeof overrideMap[et] === 'object' ? overrideMap[et] : null;
+
+    const enabled =
+      ovrEntry?.enabled !== undefined
+        ? Boolean(ovrEntry.enabled)
+        : baseEntry?.enabled !== undefined
+          ? Boolean(baseEntry.enabled)
+          : Boolean(schema.agendaPolicy.defaultEnabled);
+
+    let items;
+    if (Array.isArray(ovrEntry?.items)) {
+      items = ovrEntry.items;
+    } else if (et === activeEventType && Array.isArray(legacyOverrideAgenda) && legacyOverrideAgenda.length > 0) {
+      items = legacyOverrideAgenda;
+    } else if (Array.isArray(baseEntry?.items) && baseEntry.items.length > 0) {
+      items = baseEntry.items;
+    } else {
+      items = schema.agendaPolicy.defaultTemplates;
+    }
+
+    merged[et] = {
+      enabled,
+      items: resolveAgendaWithStartTime(items, timingObj),
+    };
+  }
+
+  return merged;
+};
+
+/**
  * Safely merges configuration overrides (from Firestore or LocalStorage)
- * with the base static weddingConfig defaults while preserving all Project B
- * dynamic content & structure customizations and Project A theme settings.
+ * with the base static weddingConfig defaults using Schema Version 2
+ * (`shared`, `eventData`, `agendaByEventType`, `dressCode.byEventType`),
+ * while preserving 100% backward compatibility with legacy v1 Wedding configs.
  */
 export const mergeConfig = (override) => {
   const storedTheme =
     typeof localStorage !== 'undefined' ? localStorage.getItem(getThemeStorageKey()) : null;
+  const baseV2 = migrateLegacyConfigToV2(weddingConfig);
 
   if (!override || typeof override !== 'object') {
     const resolvedTheme = isValidThemeId(storedTheme)
@@ -183,17 +286,14 @@ export const mergeConfig = (override) => {
     const defaultEventType = isValidEventTypeId(weddingConfig.eventType)
       ? weddingConfig.eventType
       : DEFAULT_EVENT_TYPE_ID;
-    const normalizedWedding = normalizeWeddingTiming(weddingConfig.wedding);
-    const resolvedAgenda = resolveAgendaWithStartTime(weddingConfig.agenda, normalizedWedding);
     return {
-      ...weddingConfig,
+      ...baseV2,
+      schemaVersion: CONFIG_SCHEMA_VERSION,
       eventType: defaultEventType,
       eventMeta: getEventTypeById(defaultEventType),
       theme: resolvedTheme,
-      wedding: normalizedWedding,
-      agenda: resolvedAgenda,
-      dressCode: mergeDressCode(weddingConfig.dressCode, {}),
-      sectionOrder: normalizeSectionOrder(weddingConfig.sectionOrder, weddingConfig.customSections),
+      dressCode: mergeDressCode(baseV2.dressCode, {}),
+      sectionOrder: normalizeSectionOrder(baseV2.sectionOrder, baseV2.customSections),
     };
   }
 
@@ -203,14 +303,52 @@ export const mergeConfig = (override) => {
     : DEFAULT_EVENT_TYPE_ID;
   const eventMeta = getEventTypeById(resolvedEventType);
 
-  const groom = { ...weddingConfig.groom, ...(override.groom || {}) };
-  const bride = { ...weddingConfig.bride, ...(override.bride || {}) };
-
   const candidateTheme = override.theme || storedTheme || weddingConfig.theme || DEFAULT_THEME_ID;
   const resolvedTheme = isValidThemeId(candidateTheme) ? candidateTheme : DEFAULT_THEME_ID;
 
-  const gallery = { ...weddingConfig.gallery, ...(override.gallery || {}) };
-  const dressCode = mergeDressCode(weddingConfig.dressCode, override.dressCode || {});
+  // Merge shared timing from override.shared or legacy override.wedding
+  const overrideTimingCandidate = {
+    ...(override.wedding || {}),
+    ...(override.shared
+      ? {
+          ...(override.shared.date !== undefined ? { date: override.shared.date } : {}),
+          ...(override.shared.dateDisplayAr !== undefined ? { dateDisplay: override.shared.dateDisplayAr } : {}),
+          ...(override.shared.dateDisplayEn !== undefined ? { dateDisplayEn: override.shared.dateDisplayEn } : {}),
+          ...(override.shared.dayAr !== undefined ? { dayAr: override.shared.dayAr } : {}),
+          ...(override.shared.dayEn !== undefined ? { dayEn: override.shared.dayEn } : {}),
+          ...(override.shared.startTime !== undefined ? { startTime: override.shared.startTime } : {}),
+          ...(override.shared.timeAr !== undefined ? { time: override.shared.timeAr } : {}),
+          ...(override.shared.timeEn !== undefined ? { timeEn: override.shared.timeEn } : {}),
+          ...(override.shared.dateTime !== undefined ? { dateTime: override.shared.dateTime } : {}),
+          ...(override.shared.timezone !== undefined ? { timezone: override.shared.timezone } : {}),
+          ...(override.shared.celebrationQuoteAr !== undefined ? { celebrationQuoteAr: override.shared.celebrationQuoteAr } : {}),
+          ...(override.shared.celebrationQuoteEn !== undefined ? { celebrationQuoteEn: override.shared.celebrationQuoteEn } : {}),
+        }
+      : {}),
+  };
+  const wedding = mergeWeddingTiming(baseV2.wedding, Object.keys(overrideTimingCandidate).length > 0 ? overrideTimingCandidate : null);
+
+  const venue = {
+    ...baseV2.shared.venue,
+    ...(override.venue || {}),
+    ...(override.shared?.venue || {}),
+  };
+  const gallery = {
+    ...baseV2.shared.gallery,
+    ...(override.gallery || {}),
+    ...(override.shared?.gallery || {}),
+  };
+  const music = {
+    ...baseV2.shared.music,
+    ...(override.music || {}),
+    ...(override.shared?.music || {}),
+  };
+  const rsvp = {
+    ...baseV2.shared.rsvp,
+    ...(override.rsvp || {}),
+    ...(override.shared?.rsvp || {}),
+  };
+  const dressCode = mergeDressCode(baseV2.dressCode, override.dressCode || {});
   const wishlist = {
     ...weddingConfig.wishlist,
     ...(override.wishlist || {}),
@@ -218,7 +356,6 @@ export const mergeConfig = (override) => {
       ? override.wishlist.items
       : weddingConfig.wishlist?.items || [],
   };
-  const rsvp = { ...weddingConfig.rsvp, ...(override.rsvp || {}) };
 
   const customSections = Array.isArray(override.customSections)
     ? override.customSections
@@ -234,31 +371,121 @@ export const mergeConfig = (override) => {
   });
 
   const sectionOrder = normalizeSectionOrder(override.sectionOrder, customSections);
-  const wedding = mergeWeddingTiming(weddingConfig.wedding, override.wedding);
-  const rawAgenda = Array.isArray(override.agenda) ? override.agenda : (weddingConfig.agenda || []);
-  const agenda = resolveAgendaWithStartTime(rawAgenda, wedding);
 
-  const isCoupleMode = eventMeta.mode === 'couple';
-  const primaryDisplayAr = isCoupleMode
-    ? `${groom.name} و${bride.name}`
-    : (override.honoree?.titleAr || groom.name);
-  const primaryDisplayEn = isCoupleMode
-    ? `${groom.nameEn} & ${bride.nameEn}`
-    : (override.honoree?.titleEn || groom.nameEn);
+  // Merge isolated eventData (preserving legacy override.groom/bride ONLY inside eventData.wedding)
+  const overrideEventData = {
+    ...(override.eventData && typeof override.eventData === 'object' ? override.eventData : {}),
+  };
+  if (override.groom || override.bride || override.invitationPhraseAr || override.invitationPhraseEn) {
+    overrideEventData.wedding = {
+      ...(overrideEventData.wedding || {}),
+      ...(override.groom ? { groom: { ...(overrideEventData.wedding?.groom || {}), ...override.groom } } : {}),
+      ...(override.bride ? { bride: { ...(overrideEventData.wedding?.bride || {}), ...override.bride } } : {}),
+      ...(override.invitationPhraseAr !== undefined ? { invitationPhraseAr: override.invitationPhraseAr } : {}),
+      ...(override.invitationPhraseEn !== undefined ? { invitationPhraseEn: override.invitationPhraseEn } : {}),
+    };
+  }
+  const eventData = mergeEventDataMap(baseV2.eventData, overrideEventData, resolvedEventType);
+  const groom = eventData.wedding.groom;
+  const bride = eventData.wedding.bride;
+
+  // Merge isolated agendaByEventType
+  const agendaByEventType = mergeAgendaByEventType(
+    baseV2.agendaByEventType,
+    override.agendaByEventType,
+    resolvedEventType,
+    wedding,
+    Array.isArray(override.agenda) ? override.agenda : null
+  );
+  const activeAgendaBucket = agendaByEventType[resolvedEventType];
+  const agenda = activeAgendaBucket?.enabled ? activeAgendaBucket.items : [];
+
+  const sharing = {
+    ...baseV2.shared.sharing,
+    ...(override.sharing || {}),
+    ...(override.shared?.sharing || {}),
+    messageAr:
+      override.shared?.sharing?.messageAr ??
+      override.sharing?.messageAr ??
+      (resolvedEventType === 'wedding'
+        ? `🎉 دعوة زفاف ${groom.name} و${bride.name} — شاركونا فرحتنا! {url}`
+        : ''),
+    messageEn:
+      override.shared?.sharing?.messageEn ??
+      override.sharing?.messageEn ??
+      (resolvedEventType === 'wedding'
+        ? `🎉 ${groom.nameEn} & ${bride.nameEn}'s Wedding Invitation — Join us on our special day! {url}`
+        : ''),
+  };
+
+  const meta = {
+    ...baseV2.shared.meta,
+    ...(override.meta || {}),
+    ...(override.shared?.meta || {}),
+    titleAr:
+      override.shared?.meta?.titleAr ??
+      override.meta?.titleAr ??
+      (resolvedEventType === 'wedding' ? `دعوة زفاف ${groom.name} و${bride.name}` : ''),
+    titleEn:
+      override.shared?.meta?.titleEn ??
+      override.meta?.titleEn ??
+      (resolvedEventType === 'wedding' ? `${groom.nameEn} & ${bride.nameEn}'s Wedding Invitation` : ''),
+  };
+
+  const analytics = {
+    ...baseV2.shared.analytics,
+    ...(override.analytics || {}),
+    ...(override.shared?.analytics || {}),
+  };
+
+  const shared = {
+    ...baseV2.shared,
+    ...(override.shared || {}),
+    eventId: override.shared?.eventId || rsvp.invitationId || baseV2.shared.eventId,
+    titleAr: override.shared?.titleAr ?? baseV2.shared.titleAr ?? '',
+    titleEn: override.shared?.titleEn ?? baseV2.shared.titleEn ?? '',
+    descriptionAr: override.shared?.descriptionAr ?? baseV2.shared.descriptionAr ?? '',
+    descriptionEn: override.shared?.descriptionEn ?? baseV2.shared.descriptionEn ?? '',
+    date: wedding.date || '',
+    dateDisplayAr: wedding.dateDisplay || '',
+    dateDisplayEn: wedding.dateDisplayEn || '',
+    dayAr: wedding.dayAr || '',
+    dayEn: wedding.dayEn || '',
+    startTime: wedding.startTime,
+    endTime: override.shared?.endTime ?? baseV2.shared.endTime ?? '',
+    timeAr: wedding.time,
+    timeEn: wedding.timeEn,
+    dateTime: wedding.dateTime || '',
+    timezone: wedding.timezone || 'Africa/Cairo',
+    celebrationQuoteAr: wedding.celebrationQuoteAr || '',
+    celebrationQuoteEn: wedding.celebrationQuoteEn || '',
+    venue,
+    rsvp,
+    music,
+    gallery,
+    sharing,
+    meta,
+    analytics,
+  };
 
   return {
     ...weddingConfig,
     ...override,
+    schemaVersion: CONFIG_SCHEMA_VERSION,
     eventType: resolvedEventType,
     eventMeta,
     theme: resolvedTheme,
+    shared,
+    eventData,
+    agendaByEventType,
+    // Backward-compatible top-level mirrors
     groom,
     bride,
     honoree: override.honoree || weddingConfig.honoree || null,
     agenda,
     wedding,
-    venue: { ...weddingConfig.venue, ...(override.venue || {}) },
-    music: { ...weddingConfig.music, ...(override.music || {}) },
+    venue,
+    music,
     gallery,
     dressCode,
     wishlist,
@@ -266,44 +493,19 @@ export const mergeConfig = (override) => {
     sections,
     sectionOrder,
     customSections,
-    sharing: {
-      ...weddingConfig.sharing,
-      ...(override.sharing || {}),
-      messageAr:
-        override.sharing?.messageAr ||
-        (resolvedEventType === 'wedding'
-          ? `🎉 دعوة زفاف ${groom.name} و${bride.name} — شاركونا فرحتنا! {url}`
-          : `🎉 ${eventMeta.badgeAr}: ${primaryDisplayAr} — يسعدنا حضوركم! {url}`),
-      messageEn:
-        override.sharing?.messageEn ||
-        (resolvedEventType === 'wedding'
-          ? `🎉 ${groom.nameEn} & ${bride.nameEn}'s Wedding Invitation — Join us on our special day! {url}`
-          : `🎉 ${eventMeta.badgeEn}: ${primaryDisplayEn} — Join us! {url}`),
-    },
-    meta: {
-      ...weddingConfig.meta,
-      ...(override.meta || {}),
-      titleAr:
-        override.meta?.titleAr ||
-        (resolvedEventType === 'wedding'
-          ? `دعوة زفاف ${groom.name} و${bride.name}`
-          : `${eventMeta.badgeAr} — ${primaryDisplayAr}`),
-      titleEn:
-        override.meta?.titleEn ||
-        (resolvedEventType === 'wedding'
-          ? `${groom.nameEn} & ${bride.nameEn}'s Wedding Invitation`
-          : `${primaryDisplayEn} — ${eventMeta.badgeEn}`),
-    },
+    sharing,
+    meta,
+    analytics,
     invitationPhraseAr:
-      override.invitationPhraseAr ||
+      eventData.wedding.invitationPhraseAr ||
       (resolvedEventType === 'wedding'
         ? `تتشرف ${groom.familyTitleAr} و${bride.familyTitleAr} بدعوتكم لحضور حفل زفاف نجليهما`
-        : `نتشرف بدعوتكم لحضور ومشاركتنا ${eventMeta.nameAr.split(' (')[0]}`),
+        : ''),
     invitationPhraseEn:
-      override.invitationPhraseEn ||
+      eventData.wedding.invitationPhraseEn ||
       (resolvedEventType === 'wedding'
         ? `${groom.familyTitleEn} & ${bride.familyTitleEn} cordially request the honor of your presence at the wedding of their children`
-        : `We cordially request the honor of your presence at our ${eventMeta.nameEn}`),
+        : ''),
   };
 };
 
@@ -455,6 +657,9 @@ export const generateConfigFileContent = (cfg) => {
   const bride = merged.bride || weddingConfig.bride;
   const wedding = merged.wedding || weddingConfig.wedding;
   const agenda = Array.isArray(merged.agenda) ? merged.agenda : (weddingConfig.agenda || []);
+  const shared = merged.shared || {};
+  const eventData = merged.eventData || {};
+  const agendaByEventType = merged.agendaByEventType || {};
   const venue = merged.venue || weddingConfig.venue;
   const music = merged.music || weddingConfig.music;
   const gallery = merged.gallery || weddingConfig.gallery;
@@ -492,10 +697,26 @@ const weddingConfig = {
   defaultLanguage: ${JSON.stringify(merged.defaultLanguage || "ar")},
 
   /**
-   * ─── THEME & EVENT TYPE ───────────────────────────────────
+   * ─── SCHEMA VERSION, THEME & EVENT TYPE ───────────────────
    */
+  schemaVersion: ${CONFIG_SCHEMA_VERSION},
   eventType: ${JSON.stringify(merged.eventType || DEFAULT_EVENT_TYPE_ID)},
   theme: ${JSON.stringify(theme)},
+
+  /**
+   * ─── SHARED EVENT CONFIGURATION (Schema v2) ───────────────
+   */
+  shared: ${JSON.stringify(shared, null, 4).replace(/\n/g, '\n  ')},
+
+  /**
+   * ─── EVENT-SPECIFIC DATA (Strictly Isolated Per Event Type)
+   */
+  eventData: ${JSON.stringify(eventData, null, 4).replace(/\n/g, '\n  ')},
+
+  /**
+   * ─── EVENT-SPECIFIC AGENDA MAP ────────────────────────────
+   */
+  agendaByEventType: ${JSON.stringify(agendaByEventType, null, 4).replace(/\n/g, '\n  ')},
 
   /**
    * ─── COUPLE ──────────────────────────────────────────────

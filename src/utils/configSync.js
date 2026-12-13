@@ -35,8 +35,9 @@
  */
 
 import { normalizeWeddingTiming, resolveAgendaWithStartTime } from './agendaUtils.js';
+import { migrateLegacyConfigToV2 } from './fallbackResolver.js';
 
-export const SYNC_SCHEMA_VERSION = 1;
+export const SYNC_SCHEMA_VERSION = 2;
 
 /**
  * Prefixes that default to Firestore/Admin precedence when a pre-existing
@@ -45,10 +46,27 @@ export const SYNC_SCHEMA_VERSION = 1;
 export const ADMIN_PRECEDENCE_PREFIXES = [
   'theme',
   'eventType',
+  'shared.titleAr',
+  'shared.titleEn',
+  'shared.descriptionAr',
+  'shared.descriptionEn',
+  'shared.date',
+  'shared.dateDisplayAr',
+  'shared.dateDisplayEn',
+  'shared.dayAr',
+  'shared.dayEn',
+  'shared.startTime',
+  'shared.endTime',
+  'shared.timeAr',
+  'shared.timeEn',
+  'shared.dateTime',
+  'shared.rsvp',
   'wedding.startTime',
   'wedding.time',
   'wedding.timeEn',
   'wedding.dateTime',
+  'eventData',
+  'agendaByEventType',
   'agenda',
   'dressCode',
   'wishlist',
@@ -101,8 +119,9 @@ export const deepEqual = (a, b) => {
  * are normalized consistently before persisting or syncing.
  */
 export const sanitizeConfigForPersistence = (rawConfig = {}) => {
+  const migrated = migrateLegacyConfigToV2(rawConfig);
   const cleaned = {};
-  for (const [key, val] of Object.entries(rawConfig || {})) {
+  for (const [key, val] of Object.entries(migrated || {})) {
     if (INTERNAL_SKIP_TOP_KEYS.has(key)) continue;
     if (typeof val === 'function' || val === undefined) continue;
     cleaned[key] = deepClone(val);
