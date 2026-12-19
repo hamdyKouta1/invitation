@@ -36,7 +36,6 @@ jobs:
         run: rm -f package-lock.json && npm install --no-audit --no-fund
 
       - name: Build production bundle from GitHub Actions Secrets
-        run: npm run build
         env:
           NODE_ENV: production
           VITE_BASE_PATH: ${{ secrets.VITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
@@ -53,6 +52,14 @@ jobs:
           VITE_OG_IMAGE: ${{ secrets.VITE_OG_IMAGE }}
           VITE_SITE_URL: ${{ secrets.VITE_SITE_URL }}
           VITE_ENABLE_OWNER_ADMIN: ${{ secrets.VITE_ENABLE_OWNER_ADMIN || 'false' }}
+        run: |
+          if [ "$VITE_FIREBASE_ENABLED" != "false" ]; then
+            if [ -z "$VITE_FIREBASE_API_KEY" ] || [ -z "$VITE_FIREBASE_PROJECT_ID" ] || [ -z "$VITE_FIREBASE_APP_ID" ]; then
+              echo "::error::Missing Firebase Web Config GitHub Secrets (VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID). Add them in Repo Settings -> Secrets and variables -> Actions."
+              exit 1
+            fi
+          fi
+          npm run build
 
       - name: Verify bundle security (zero leaked privileged secrets)
         run: node scripts/verify-stage-a.mjs --bundle-only

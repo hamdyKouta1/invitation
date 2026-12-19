@@ -39,7 +39,7 @@ import {
   limit,
   onSnapshot,
 } from 'firebase/firestore';
-import { db } from './config';
+import { db, isFirebaseConfigValid } from './config';
 import weddingConfig from '../../config/weddingConfig';
 import { getActiveConfig, saveActiveConfig } from '../../utils/configManager';
 import { getScopedStorageKey, isSafeImageUrl } from '../../utils/security';
@@ -53,6 +53,9 @@ export const checkAlreadySubmitted = () => {
 };
 
 export const submitRSVP = async (data) => {
+  if (!isFirebaseConfigValid()) {
+    throw new Error('firebase_not_configured');
+  }
   if (checkAlreadySubmitted()) {
     throw new Error('already_submitted');
   }
@@ -105,6 +108,9 @@ export const submitRSVP = async (data) => {
 
 // ─── Wishes (Reads from PII-free 'wishes' collection with legacy 'rsvps' fallback — SEC-005) ──
 export const getWishes = async () => {
+  if (!isFirebaseConfigValid()) {
+    return [];
+  }
   const mapWishDocs = (docs) =>
     docs
       .map((d) => {
@@ -176,6 +182,9 @@ export const transformGoogleDriveUrl = (url) => {
 
 // ─── Gallery ──────────────────────────────────────────────────
 export const getGalleryImages = async () => {
+  if (!isFirebaseConfigValid()) {
+    return [];
+  }
   try {
     const snapshot = await getDocs(collection(db, 'gallery'));
     const list = snapshot.docs.map((d) => {
