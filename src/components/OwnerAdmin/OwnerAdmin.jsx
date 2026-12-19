@@ -535,7 +535,22 @@ jobs:
     with:
       config_path: weddingConfig.js
       force_repo_overwrite: \${{ inputs.force_repo_overwrite || false }}
-    secrets: inherit
+    # Explicit mapping (secrets: inherit does NOT cross GitHub users/orgs)
+    secrets:
+      VITE_BASE_PATH: \${{ secrets.VITE_BASE_PATH }}
+      VITE_CUSTOMER_SLUG: \${{ secrets.VITE_CUSTOMER_SLUG }}
+      VITE_FIREBASE_ENABLED: \${{ secrets.VITE_FIREBASE_ENABLED }}
+      VITE_FIREBASE_API_KEY: \${{ secrets.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: \${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: \${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_STORAGE_BUCKET: \${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+      VITE_FIREBASE_MESSAGING_SENDER_ID: \${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+      VITE_FIREBASE_APP_ID: \${{ secrets.VITE_FIREBASE_APP_ID }}
+      VITE_OG_TITLE: \${{ secrets.VITE_OG_TITLE }}
+      VITE_OG_DESCRIPTION: \${{ secrets.VITE_OG_DESCRIPTION }}
+      VITE_OG_IMAGE: \${{ secrets.VITE_OG_IMAGE }}
+      VITE_SITE_URL: \${{ secrets.VITE_SITE_URL }}
+      FIREBASE_SERVICE_ACCOUNT: \${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 '@ | Set-Content -Encoding UTF8 .github/workflows/deploy.yml
 
 # 3. Create the Customer GitHub Repo under "${ghOwner}" and Push the 2 Files
