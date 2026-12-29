@@ -20,29 +20,52 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Owner allowlist support (BS-02):
+    // When `owners/_enforced` exists in Firestore, ONLY UIDs listed in `owners/{uid}`
+    // are treated as authorized customers/operators. Otherwise falls back to any
+    // authenticated user in this customer's isolated Firebase project (with public sign-up disabled).
     function isAuthenticatedCustomer() {
-      return request.auth != null;
+      return request.auth != null
+        && (
+          !exists(/databases/$(database)/documents/owners/_enforced)
+          || exists(/databases/$(database)/documents/owners/$(request.auth.uid))
+        );
     }
 
     function isValidRsvpCreate() {
       let data = request.resource.data;
-      return data.name is string
+      return data.keys().hasOnly([
+          'name', 'phone', 'guestsCount', 'attendance',
+          'message', 'customAnswers', 'language', 'invitationId', 'createdAt'
+        ])
+        && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 100
+        && data.attendance in ['will_attend', 'wont_attend']
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
         && (!('message' in data) || (data.message is string && data.message.size() <= 1000))
-        && (!('guestsCount' in data) || (data.guestsCount is number && data.guestsCount >= 0 && data.guestsCount <= 25));
+        && (!('guestsCount' in data) || (data.guestsCount is number && data.guestsCount >= 0 && data.guestsCount <= 25))
+        && (!('customAnswers' in data) || data.customAnswers is map)
+        && (!('language' in data) || data.language in ['ar', 'en'])
+        && (!('invitationId' in data) || (data.invitationId is string && data.invitationId.size() <= 100));
     }
 
     function isValidWishCreate() {
       let data = request.resource.data;
-      return data.name is string
+      return data.keys().hasOnly(['name', 'message', 'rsvpId', 'invitationId', 'createdAt'])
+        && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 100
         && data.message is string
         && data.message.size() >= 1
         && data.message.size() <= 1000
         && !('phone' in data);
+    }
+
+    // 0. Owner Allowlist (Server/Admin SDK managed only)
+    match /owners/{document} {
+      allow read: if request.auth != null && request.auth.uid == document;
+      allow write: if false;
     }
 
     // 1. Published Event Configuration

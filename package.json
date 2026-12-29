@@ -8,6 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node scripts/verify-stage-a.mjs",
+    "verify:live": "node scripts/probe-firestore-security.mjs",
+    "migrate:wishes": "node scripts/migrate-legacy-wishes.mjs",
+    "backup:firestore": "node scripts/backup-firestore.mjs",
+    "restore:firestore": "node scripts/restore-firestore.mjs",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },

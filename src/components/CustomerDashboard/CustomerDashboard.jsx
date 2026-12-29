@@ -235,17 +235,43 @@ const CustomerDashboard = ({ onClose }) => {
     }
   };
 
+  const formatCustomAnswers = (answers) => {
+    if (!answers || typeof answers !== 'object') return '';
+    return Object.entries(answers)
+      .filter(([, val]) => val !== null && val !== undefined && String(val).trim().length > 0)
+      .map(([k, val]) => `${k}: ${String(val).trim()}`)
+      .join(' | ');
+  };
+
+  const normalizePhoneKey = (phone) => String(phone || '').replace(/[^\d]/g, '').slice(-9);
+
+  const duplicatePhoneKeys = (() => {
+    const counts = new Map();
+    for (const g of guests) {
+      const key = normalizePhoneKey(g.phone);
+      if (key.length >= 7) {
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    }
+    const dups = new Set();
+    for (const [k, c] of counts.entries()) {
+      if (c > 1) dups.add(k);
+    }
+    return dups;
+  })();
+
   const exportGuestsCSV = () => {
     if (guests.length === 0) {
       showToast('لا يوجد ضيوف لتصديرهم', 'error');
       return;
     }
-    const headers = ['الاسم', 'الهاتف', 'الحالة', 'عدد المرافقين', 'رسالة التهنئة', 'تاريخ التسجيل'];
+    const headers = ['الاسم', 'الهاتف', 'الحالة', 'عدد المرافقين', 'ملاحظات إضافية', 'رسالة التهنئة', 'تاريخ التسجيل'];
     const rows = guests.map((g) => [
       `"${(g.name || '').replace(/"/g, '""')}"`,
       `"${g.phone || ''}"`,
       g.attendance === 'will_attend' ? 'سأحضر' : 'اعتذر',
       g.guestsCount || 0,
+      `"${formatCustomAnswers(g.customAnswers).replace(/"/g, '""')}"`,
       `"${(g.message || '').replace(/"/g, '""')}"`,
       `"${g.createdAt ? new Date(g.createdAt).toLocaleString('ar-EG') : ''}"`,
     ]);
@@ -664,11 +690,34 @@ const CustomerDashboard = ({ onClose }) => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredGuests.map((g, idx) => (
+                    {filteredGuests.map((g, idx) => {
+                      const phoneKey = normalizePhoneKey(g.phone);
+                      const isDupPhone = phoneKey.length >= 7 && duplicatePhoneKeys.has(phoneKey);
+                      const extraNotes = formatCustomAnswers(g.customAnswers);
+                      return (
                       <tr key={g.id || idx}>
                         <td className="admin-td-muted">{idx + 1}</td>
                         <td className="admin-td-strong">{g.name}</td>
-                        <td className="admin-td-mono">{g.phone || '—'}</td>
+                        <td className="admin-td-mono">
+                          {g.phone || '—'}
+                          {isDupPhone && (
+                            <span
+                              title="رقم هاتف مكرر — يرجى مراجعة عدم احتساب الضيف مرتين"
+                              style={{
+                                display: 'inline-block',
+                                marginInlineStart: '0.4rem',
+                                padding: '0.1rem 0.45rem',
+                                borderRadius: '999px',
+                                fontSize: '0.7rem',
+                                background: 'rgba(234, 179, 8, 0.18)',
+                                color: '#b45309',
+                                border: '1px solid rgba(234, 179, 8, 0.45)',
+                              }}
+                            >
+                              مكرر
+                            </span>
+                          )}
+                        </td>
                         <td>
                           {g.attendance === 'will_attend' ? (
                             <span className="admin-status-badge admin-status-badge--success">
@@ -683,11 +732,20 @@ const CustomerDashboard = ({ onClose }) => {
                         <td>
                           <span className="admin-companions-pill">+{g.guestsCount || 0}</span>
                         </td>
-                        <td className="admin-td-message" title={g.message}>
-                          {g.message ? (
-                            <span className="admin-message-preview">
-                              <MessageSquare size={14} /> {g.message}
-                            </span>
+                        <td className="admin-td-message" title={[g.message, extraNotes].filter(Boolean).join(' — ')}>
+                          {g.message || extraNotes ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                              {g.message && (
+                                <span className="admin-message-preview">
+                                  <MessageSquare size={14} /> {g.message}
+                                </span>
+                              )}
+                              {extraNotes && (
+                                <span style={{ fontSize: '0.76rem', opacity: 0.78 }}>
+                                  {extraNotes}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="admin-td-muted">—</span>
                           )}
@@ -714,7 +772,8 @@ const CustomerDashboard = ({ onClose }) => {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               )}

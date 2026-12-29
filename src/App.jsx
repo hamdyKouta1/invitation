@@ -70,6 +70,41 @@ const Footer = () => {
             {isAr ? 'العودة إلى البداية ↗' : 'Return to Top ↗'}
           </span>
         </button>
+
+        {/* Subtle Brand Credit & WhatsApp Acquisition CTA (toggleable via weddingConfig.hideBrandCredit for Signature tier) */}
+        {weddingConfig?.hideBrandCredit !== true && (() => {
+          const brandName = import.meta.env.VITE_BRAND_NAME || 'Digital Invitations Studio';
+          const brandWaRaw = String(import.meta.env.VITE_BRAND_WHATSAPP || '').replace(/[^\d]/g, '');
+          const brandHref = brandWaRaw
+            ? `https://wa.me/${brandWaRaw}?text=${encodeURIComponent(
+                isAr ? 'مرحباً، أرغب في تصميم دعوة إلكترونية لمناسبتي' : 'Hello, I would like to order a digital invitation for my event'
+              )}`
+            : null;
+          return (
+            <p
+              className="footer__brand-credit"
+              style={{
+                marginTop: '1.25rem',
+                fontSize: '0.78rem',
+                opacity: 0.72,
+              }}
+            >
+              {isAr ? 'صُممت هذه الدعوة بواسطة ' : 'Invitation crafted by '}
+              {brandHref ? (
+                <a
+                  href={brandHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'inherit', textDecoration: 'underline', fontWeight: 500 }}
+                >
+                  {brandName}
+                </a>
+              ) : (
+                <span style={{ fontWeight: 500 }}>{brandName}</span>
+              )}
+            </p>
+          );
+        })()}
       </div>
       <FloralCornerSVG
         className="footer__floral footer__floral--left"

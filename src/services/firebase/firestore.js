@@ -106,13 +106,19 @@ export const submitRSVP = async (data) => {
   }
 };
 
-// ─── Wishes (Reads from PII-free 'wishes' collection with legacy 'rsvps' fallback — SEC-005) ──
+// ─── Wishes (Reads strictly from PII-free 'wishes' collection — SEC-005 / BS-03) ──
 export const getWishes = async () => {
   if (!isFirebaseConfigValid()) {
     return [];
   }
-  const mapWishDocs = (docs) =>
-    docs
+  try {
+    const q = query(
+      collection(db, 'wishes'),
+      orderBy('createdAt', 'desc'),
+      limit(40)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs
       .map((d) => {
         const data = d.data() || {};
         return {
@@ -123,37 +129,11 @@ export const getWishes = async () => {
         };
       })
       .filter((w) => w.message && String(w.message).trim().length > 0);
-
-  let publicWishes = [];
-  try {
-    const q = query(
-      collection(db, 'wishes'),
-      orderBy('createdAt', 'desc'),
-      limit(40)
-    );
-    const snapshot = await getDocs(q);
-    publicWishes = mapWishDocs(snapshot.docs);
   } catch (error) {
-    console.warn('[FirebaseService] Load wishes collection failed (trying legacy rsvps fallback):', error?.code || error?.message || error);
-  }
-
-  if (publicWishes.length > 0) {
-    return publicWishes;
-  }
-
-  // Backward-compatible fallback for existing Firebase projects where guest wishes
-  // live in 'rsvps' (or before hardened 'wishes' rules are deployed).
-  // Strictly projects ONLY { id, name, message, createdAt } — never exposes phone/PII.
-  try {
-    const fallbackQuery = query(
-      collection(db, 'rsvps'),
-      orderBy('createdAt', 'desc'),
-      limit(40)
+    console.warn(
+      '[FirebaseService] Load wishes failed. Deploy firestore.rules and run scripts/migrate-legacy-wishes.mjs if upgrading an older project:',
+      error?.code || error?.message || error
     );
-    const fallbackSnap = await getDocs(fallbackQuery);
-    return mapWishDocs(fallbackSnap.docs);
-  } catch (fallbackErr) {
-    console.warn('[FirebaseService] Legacy rsvps wishes fallback also blocked:', fallbackErr?.code || fallbackErr?.message || fallbackErr);
     return [];
   }
 };

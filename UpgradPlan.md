@@ -414,19 +414,19 @@ Centralized backend, multi-tenant data model, self-service workspaces, automated
 
 ### Gate A — Start Selling (current status)
 
-| Criterion | Status (2026-12-17) |
+| Criterion | Status (2026-12-19) |
 |---|---|
-| Critical security issues resolved (BS-01, BS-02, BS-03) | ❌ Not yet |
-| Customer data isolated & verified by live probe | ⚠️ Architecture yes, live verification missing |
-| Invitation creation and publishing reliable | ⚠️ CI red; pilot pending |
-| Initial event types polished (Wedding, Engagement, Katb Kitab) | ⚠️ Wedding/Engagement yes; Katb Kitab variant missing; visual QA pending |
-| RSVP + Customer Dashboard correct on real project | ⚠️ Needs end-to-end test |
+| Critical security issues resolved (BS-01, BS-02, BS-03) | ⚠️ Code ready (`firestore.rules` hardened with owner allowlist + field allowlists, PII wishes fallback removed, `migrate-legacy-wishes.mjs` & `probe-firestore-security.mjs` built) — **awaiting operator `firebase deploy` + secret setup** |
+| Customer data isolated & verified by live probe | ⚠️ Probe script ready (`npm run verify:live`); run after deploying rules |
+| Invitation creation and publishing reliable | ⚠️ Build fail-fast secret guard added to both workflows; needs 6 `VITE_FIREBASE_*` GitHub Secrets + 1 pilot 2-file repo run |
+| Initial event types polished (Wedding, Engagement, Katb Kitab) | ⚠️ Wedding/Engagement ready + Add-to-Calendar + Footer brand credit + Dashboard customAnswers/dedupe; Katb Kitab copy variant & visual QA pending |
+| RSVP + Customer Dashboard correct on real project | ⚠️ Needs end-to-end test after secrets & rules are live |
 | Owner Admin configures events without code | ✅ (implemented; operator-verified locally) |
-| Mobile experience verified | ❌ No evidence yet |
-| Backup available + restore drill | ❌ |
-| Customer can preview & approve | ⚠️ Manual process to define |
+| Mobile experience verified | ❌ Needs manual Android + iPhone + WhatsApp check |
+| Backup available + restore drill | ⚠️ `scripts/backup-firestore.mjs`, `scripts/restore-firestore.mjs`, and nightly `.github/workflows/backup-firestore.yml` built — needs 1 live backup/restore drill |
+| Customer can preview & approve | ⚠️ Manual process defined in 0.8.3 |
 | Documented delivery checklist | ✅ `USER_GUIDE.md` + 0.8.4 |
-| Pricing & sales materials | ❌ Hypotheses only (0.9) |
+| Pricing & sales materials | ❌ Hypotheses in 0.9; demo links & intake form to publish |
 
 **Not blocking Gate A:** multi-tenant SaaS, automated billing, self-service onboarding, analytics, ticketing, QR, all 11 event types, performance tuning.
 

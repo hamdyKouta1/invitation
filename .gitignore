@@ -4,6 +4,9 @@ node_modules/
 # Build output
 dist/
 
+# Local Firestore backups (contain guest PII — NEVER commit)
+backups/
+
 # Environment files — NEVER commit credentials
 .env
 .env.local

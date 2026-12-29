@@ -5,6 +5,11 @@ import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
 import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
+import {
+  resolveEventStartDate,
+  buildGoogleCalendarUrl,
+  downloadIcsFile,
+} from '../../utils/calendarUtils';
 import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
 import { ThemeHeaderCrest } from '../ui/ThemeVisuals';
@@ -115,6 +120,17 @@ const WeddingDetails = () => {
   } = model.details;
   const time = endTimeDisplay ? `${startTimeDisplay} – ${endTimeDisplay}` : startTimeDisplay;
   const fullDateDisplay = endDateDisplay ? `${date} – ${endDateDisplay}` : date;
+  const isAr = lang === 'ar';
+
+  const eventStartDate = resolveEventStartDate(liveConfig);
+  const calendarPayload = {
+    title: model.meta?.title || model.displayName,
+    description: model.hero?.description || '',
+    location: [model.venue?.name, model.venue?.address, model.venue?.city].filter(Boolean).join(', '),
+    startDate: eventStartDate,
+    uid: liveConfig?.shared?.eventId || liveConfig?.rsvp?.invitationId || 'event-invite',
+  };
+  const googleCalUrl = buildGoogleCalendarUrl(calendarPayload);
 
   const fadeUp = {
     hidden: { opacity: 0, y: 25 },
@@ -216,6 +232,64 @@ const WeddingDetails = () => {
             ))}
           </div>
         </motion.div>
+      )}
+
+      {/* Add to Calendar Actions (Google Calendar + Apple/Outlook .ics) */}
+      {googleCalUrl && (
+        <div
+          className="wedding-details__calendar-actions"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: '0.75rem',
+            marginTop: '1.75rem',
+          }}
+        >
+          <a
+            href={googleCalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-calendar"
+            id="btn-add-google-calendar"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.65rem 1.25rem',
+              borderRadius: '999px',
+              border: '1px solid rgba(201, 169, 110, 0.55)',
+              background: 'rgba(201, 169, 110, 0.1)',
+              color: 'inherit',
+              fontSize: '0.9rem',
+              textDecoration: 'none',
+            }}
+          >
+            <span aria-hidden="true">📅</span>
+            <span>{isAr ? 'أضف إلى تقويم Google' : 'Add to Google Calendar'}</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => downloadIcsFile(calendarPayload, `${calendarPayload.uid}.ics`)}
+            className="btn-calendar btn-calendar--ics"
+            id="btn-download-ics"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.65rem 1.25rem',
+              borderRadius: '999px',
+              border: '1px solid rgba(201, 169, 110, 0.4)',
+              background: 'transparent',
+              color: 'inherit',
+              fontSize: '0.9rem',
+              cursor: 'pointer',
+            }}
+          >
+            <span aria-hidden="true">⬇</span>
+            <span>{isAr ? 'حفظ في التقويم (.ics / Apple)' : 'Save to Calendar (.ics / Apple)'}</span>
+          </button>
+        </div>
       )}
 
       {/* Bottom decorative line */}

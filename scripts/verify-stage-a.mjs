@@ -237,12 +237,32 @@ setCustomerNamespaceOverride(null);
 const rulesContent = fs.readFileSync(path.join(projectRoot, 'firestore.rules'), 'utf8');
 assert.ok(rulesContent.includes('match /rsvps/{document}'), 'firestore.rules must define /rsvps rules');
 assert.ok(rulesContent.includes('allow read, update, delete: if isAuthenticatedCustomer()'), 'rsvps read/delete must require auth');
+assert.ok(rulesContent.includes('match /owners/{document}'), 'firestore.rules must define /owners allowlist');
+assert.ok(rulesContent.includes("data.attendance in ['will_attend', 'wont_attend']"), 'rsvps create must validate attendance enum');
+assert.ok(rulesContent.includes('keys().hasOnly('), 'rsvps & wishes create must enforce field allowlists');
 assert.ok(rulesContent.includes('match /wishes/{document}'), 'firestore.rules must define /wishes rules');
 assert.ok(rulesContent.includes("!('phone' in data)"), 'wishes rule must forbid phone field');
 
+// Verify getWishes() never falls back to reading private rsvps collection (BS-03)
+const firestoreServiceSrc = fs.readFileSync(path.join(projectRoot, 'src/services/firebase/firestore.js'), 'utf8');
+const getWishesBlock = firestoreServiceSrc.slice(
+  firestoreServiceSrc.indexOf('export const getWishes'),
+  firestoreServiceSrc.indexOf('export const deleteWish')
+);
+assert.ok(!getWishesBlock.includes("collection(db, 'rsvps')"), 'BS-03: getWishes() must NOT query private rsvps collection');
+
+// Verify calendar utility generates valid Google Calendar URL and .ics content
+const calendarUtils = await import('../src/utils/calendarUtils.js');
+const calStart = calendarUtils.resolveEventStartDate({ wedding: { date: '2026-11-24', startTime: '20:00' } });
+assert.ok(calStart instanceof Date && !Number.isNaN(calStart.getTime()), 'calendarUtils must parse event date + startTime');
+const gCalUrl = calendarUtils.buildGoogleCalendarUrl({ title: 'Test Event', startDate: calStart, location: 'Cairo' });
+assert.ok(gCalUrl.startsWith('https://calendar.google.com/calendar/render?'), 'Google Calendar URL must be valid');
+const icsText = calendarUtils.buildIcsContent({ title: 'Test Event', startDate: calStart, location: 'Cairo' });
+assert.ok(icsText.includes('BEGIN:VCALENDAR') && icsText.includes('BEGIN:VEVENT') && icsText.includes('END:VCALENDAR'), 'ICS output must be valid RFC 5545');
+
 const gitattributesContent = fs.readFileSync(path.join(projectRoot, '.gitattributes'), 'utf8');
 assert.ok(gitattributesContent.includes('src/config/weddingConfig.js merge=ours'), '.gitattributes must protect weddingConfig.js');
-console.log('✅ [Phase 2 & Phase 4] Customer Isolation Suite (ISO-TEST-01) passed (Customer A vs Customer B 100% isolated, PII protected).');
+console.log('✅ [Phase 2 & Phase 4] Customer Isolation Suite (ISO-TEST-01, mock-level; run npm run verify:live for live Firestore) + Hardened Rules & Calendar passed.');
 
 // ─── 4. Phase 3 Multiple Event Types & 5-Theme Engine Tests ──────────
 const expectedEventTypes = [
@@ -279,7 +299,7 @@ assert.equal(defaultHamdyConfig.eventType, 'wedding');
 assert.equal(defaultHamdyConfig.theme, 'default');
 assert.equal(defaultHamdyConfig.groom.nameEn, 'Hamdy');
 assert.equal(defaultHamdyConfig.bride.nameEn, 'Rodina');
-console.log('✅ [Phase 3] All 10 Event Types, 5 Visual Themes, and Hamdy & Rodina backward compatibility verified.');
+console.log('✅ [Phase 3] All 11 Event Types, 6 Visual Themes, and Hamdy & Rodina backward compatibility verified.');
 
 // ─── 5. Phase 5 Role Separation Tests (DASH-TEST-02 & OWNER-TEST-03) ─
 const customerDashSource = fs.readFileSync(
