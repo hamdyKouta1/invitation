@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
+import { CalendarPlus, Download } from 'lucide-react';
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { getThemeById } from '../../config/themesConfig';
@@ -236,58 +237,25 @@ const WeddingDetails = () => {
 
       {/* Add to Calendar Actions (Google Calendar + Apple/Outlook .ics) */}
       {googleCalUrl && (
-        <div
-          className="wedding-details__calendar-actions"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'center',
-            gap: '0.75rem',
-            marginTop: '1.75rem',
-          }}
-        >
+        <div className="wedding-details__calendar-actions">
           <a
             href={googleCalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn-calendar"
+            className="btn-calendar btn-calendar--primary"
             id="btn-add-google-calendar"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.65rem 1.25rem',
-              borderRadius: '999px',
-              border: '1px solid rgba(201, 169, 110, 0.55)',
-              background: 'rgba(201, 169, 110, 0.1)',
-              color: 'inherit',
-              fontSize: '0.9rem',
-              textDecoration: 'none',
-            }}
           >
-            <span aria-hidden="true">📅</span>
-            <span>{isAr ? 'أضف إلى تقويم Google' : 'Add to Google Calendar'}</span>
+            <CalendarPlus size={16} strokeWidth={1.6} aria-hidden="true" />
+            <span>{isAr ? 'أضف إلى تقويم جوجل' : 'Add to Google Calendar'}</span>
           </a>
           <button
             type="button"
             onClick={() => downloadIcsFile(calendarPayload, `${calendarPayload.uid}.ics`)}
-            className="btn-calendar btn-calendar--ics"
+            className="btn-calendar btn-calendar--secondary"
             id="btn-download-ics"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.65rem 1.25rem',
-              borderRadius: '999px',
-              border: '1px solid rgba(201, 169, 110, 0.4)',
-              background: 'transparent',
-              color: 'inherit',
-              fontSize: '0.9rem',
-              cursor: 'pointer',
-            }}
           >
-            <span aria-hidden="true">⬇</span>
-            <span>{isAr ? 'حفظ في التقويم (.ics / Apple)' : 'Save to Calendar (.ics / Apple)'}</span>
+            <Download size={16} strokeWidth={1.6} aria-hidden="true" />
+            <span>{isAr ? 'حفظ في تقويم الهاتف' : 'Save to Apple / Calendar'}</span>
           </button>
         </div>
       )}

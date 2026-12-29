@@ -1,7 +1,82 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
-import { ExternalLink } from 'lucide-react';
+import {
+  ExternalLink,
+  Users,
+  Sparkles,
+  Utensils,
+  Cake,
+  Gift,
+  Music,
+  GraduationCap,
+  Award,
+  Building2,
+  Heart,
+  BookOpen,
+  Wine,
+  Target,
+  ClipboardList,
+  BadgeCheck,
+  DoorOpen,
+  Baby,
+  Compass,
+  Info,
+} from 'lucide-react';
+
+const INFO_CARD_ICONS = {
+  ceremony: Sparkles,
+  reception: Wine,
+  host: Users,
+  style: Sparkles,
+  food: Utensils,
+  celebrant: Cake,
+  theme: Sparkles,
+  gift: Gift,
+  type: Sparkles,
+  vibe: Music,
+  byob: Wine,
+  grad: GraduationCap,
+  degree: Award,
+  inst: Building2,
+  doors: DoorOpen,
+  parents: Heart,
+  baby: Baby,
+  books: BookOpen,
+  milestone: Award,
+  vows: Heart,
+  org: Building2,
+  purpose: Target,
+  instr: ClipboardList,
+  badge: BadgeCheck,
+  activities: Compass,
+  potluck: Utensils,
+  note: Info,
+};
+
+const EventCardIcon = ({ cardId }) => {
+  const IconComp = INFO_CARD_ICONS[cardId] || Sparkles;
+  return (
+    <span
+      className="family-card__icon-badge"
+      aria-hidden="true"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '40px',
+        height: '40px',
+        borderRadius: '50%',
+        border: '1px solid rgba(201, 169, 110, 0.38)',
+        background: 'rgba(201, 169, 110, 0.08)',
+        color: 'var(--gold-400, #a6895b)',
+        marginBottom: '0.65rem',
+      }}
+    >
+      <IconComp size={18} strokeWidth={1.5} />
+    </span>
+  );
+};
 import weddingConfig from '../../config/weddingConfig';
 import useWeddingConfig from '../../hooks/useWeddingConfig';
 import { resolvePublicInvitationModel } from '../../utils/fallbackResolver';
@@ -160,7 +235,7 @@ const Families = () => {
               transition={{ duration: 0.6, delay: idx * 0.08 }}
             >
               <div className="family-card__inner" style={{ height: '100%' }}>
-                <div className="family-card__top-ornament" aria-hidden="true">{card.icon || '✦'}</div>
+                <EventCardIcon cardId={card.id} />
                 <p className="family-card__title">{card.label}</p>
                 <p className="family-card__parents" style={{ marginTop: '0.5rem', lineHeight: 1.65 }}>
                   {card.value}

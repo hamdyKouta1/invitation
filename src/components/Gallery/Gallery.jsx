@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Camera } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getGalleryImages } from '../../services/index.js';
 import SectionWrapper from '../ui/SectionWrapper';
@@ -283,7 +283,9 @@ const Gallery = () => {
         </div>
       ) : images.length === 0 ? (
         <div className="gallery-empty">
-          <span className="gallery-empty__icon" aria-hidden="true">📷</span>
+          <span className="gallery-empty__icon" aria-hidden="true">
+            <Camera size={32} strokeWidth={1.4} />
+          </span>
           <p className="gallery-empty__text font-serif">{t('gallery.comingSoon')}</p>
         </div>
       ) : (

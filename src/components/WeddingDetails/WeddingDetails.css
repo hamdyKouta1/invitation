@@ -100,6 +100,79 @@
   margin-top: var(--space-8);
 }
 
+/* ─── Add to Calendar Buttons ────────────────────────────────── */
+.wedding-details__calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 2rem;
+}
+
+.btn-calendar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.72rem 1.5rem;
+  border-radius: var(--radius-full, 999px);
+  font-family: 'Lato', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, border-color 0.22s ease;
+  min-height: 44px;
+}
+
+[dir="rtl"] .btn-calendar {
+  font-family: 'Amiri', 'Alexandria', serif;
+  font-size: 0.96rem;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.btn-calendar--primary {
+  background: linear-gradient(135deg, var(--gold-300, #c9a96e) 0%, var(--gold-400, #a6895b) 100%);
+  color: var(--cream-50, #fffdf9);
+  border: 1px solid transparent;
+  box-shadow: 0 4px 16px rgba(166, 137, 91, 0.24);
+}
+
+.btn-calendar--primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 22px rgba(166, 137, 91, 0.34);
+}
+
+.btn-calendar--secondary {
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--text-primary, #3d2e26);
+  border: 1px solid rgba(166, 137, 91, 0.42);
+  backdrop-filter: blur(6px);
+}
+
+.btn-calendar--secondary:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-400, #a6895b);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 18px rgba(166, 137, 91, 0.14);
+}
+
+@media (max-width: 480px) {
+  .wedding-details__calendar-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .btn-calendar {
+    width: 100%;
+    max-width: 280px;
+  }
+}
+
 @media (max-width: 600px) {
   .wedding-details {
     flex-direction: column;

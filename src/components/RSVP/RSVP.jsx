@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CheckCircle2, MailCheck } from 'lucide-react';
 import { submitRSVP, checkAlreadySubmitted } from '../../services/index.js';
 import SectionWrapper from '../ui/SectionWrapper';
 import OrnamentDivider from '../ui/OrnamentDivider';
@@ -130,7 +131,11 @@ const RSVP = ({ onWishesUpdated }) => {
               transition={{ duration: 0.6 }}
             >
               <div className="rsvp-success__icon" aria-hidden="true">
-                {submittedAttendance === 'will_attend' ? '🎉' : '💌'}
+                {submittedAttendance === 'will_attend' ? (
+                  <CheckCircle2 size={44} strokeWidth={1.4} />
+                ) : (
+                  <MailCheck size={44} strokeWidth={1.4} />
+                )}
               </div>
               <h3 className="rsvp-success__title font-script">
                 {t('rsvp.successTitle')}
